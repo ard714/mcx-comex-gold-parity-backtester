@@ -1,0 +1,258 @@
+# =============================================================================
+# MCX Gold vs COMEX Gold landed-parity spread: backtest configuration
+#
+# Every number tagged `# verify` is a placeholder I could not confirm against a
+# primary source (exchange circular, CBIC notification, broker rate card).
+# Check them before trusting any number in the report.
+# =============================================================================
+
+run:
+  name: gold_spread_demo
+  output_dir: output
+  seed: 7
+  # A = rolling z-score, B = Kalman, C = HMM-gated z-score,
+  # A_naive = model A on a constant-duty fair value (for the event study)
+  models: [A, B, C, A_naive]
+
+# -----------------------------------------------------------------------------
+# Data
+# -----------------------------------------------------------------------------
+data:
+  source: synthetic            # synthetic | files
+  timezone: Asia/Kolkata       # every index in the backtest is tz-aware IST
+  files:
+    # Per-contract files are fine: give a glob. Contract and expiry come from
+    # columns if present, else they are parsed from the file name
+    # (e.g. GOLD25FEBFUT.csv, GCG25.csv).
+    mcx:
+      path: data/mcx/GOLD*.csv
+      format: zerodha          # zerodha | dhan | bhavcopy | generic
+      root: GOLD
+      tz: Asia/Kolkata
+      timestamp_convention: start   # start = bar is stamped with its open time
+      bar_minutes: 15
+    comex:
+      path: data/comex/GC*.csv
+      format: generic
+      root: GC
+      tz: America/Chicago
+      timestamp_convention: start
+      bar_minutes: 15
+    usdinr:
+      path: data/usdinr/usdinr.csv
+      format: generic
+      tz: Asia/Kolkata
+      timestamp_convention: end
+      bar_minutes: 15
+    tariff_value: null         # optional CSV: date, usd_per_10g, customs_fx
+
+  synthetic:
+    start: 2023-01-02
+    end: 2026-11-30
+    bar_minutes: 15
+    comex_start: 1850.0        # $/oz
+    comex_drift: 0.20          # annual log drift
+    comex_vol: [0.13, 0.26]    # annual vol in calm / stressed vol regime
+    comex_vol_regime_days: [60, 15]
+    fx_start: 82.5
+    fx_drift: 0.018
+    fx_vol: 0.045
+    t_dof: 4                   # Student-t degrees of freedom for all shocks
+    weekend_vol_mult: 0.15
+    basis_mean: -0.004         # long-run MCX discount/premium vs landed parity (log)
+    # Basis regimes: mean-reverting (fast OU) and drifting (slow OU, higher vol)
+    regimes:
+      mr:    {kappa_per_day: 0.35, vol_per_day: 0.0022, mean_duration_days: 35}
+      drift: {kappa_per_day: 0.01, vol_per_day: 0.0035, mean_duration_days: 15}
+    micro_noise_bps: 2.0       # iid noise per bar on MCX (asynchronous prints)
+    contract_noise_bps: 1.0
+    # How the market reprices a duty change: fraction absorbed at once, the rest
+    # shows up as a transient basis dislocation that decays.
+    duty_shock: {immediate_fraction: 0.8, decay_days: 4.0}
+    event_vol_mult: 3.0        # basis vol multiplier within +-2 days of policy events
+    r_inr: 0.068               # carry used to price futures off spot
+    r_usd: 0.045
+    mcx_holiday_prob: 0.015    # random extra MCX holidays
+    comex_gap_prob: 0.003      # random missing COMEX bars (feed gaps)
+
+# -----------------------------------------------------------------------------
+# Time alignment: one common snapshot grid; never MCX close vs COMEX settle
+# -----------------------------------------------------------------------------
+alignment:
+  mode: bars                   # bars | daily_snapshot
+  freq: 30min                  # grid spacing in `bars` mode
+  snapshot_time: "17:00"       # IST, used in `daily_snapshot` mode
+  max_staleness:               # forward-fill only within these limits
+    mcx: 30min
+    comex: 30min
+    usdinr: 60min
+  mcx_session:                 # IST; close depends on US daylight saving  # verify
+    open: "09:00"
+    close_us_dst: "23:30"
+    close_us_std: "23:55"
+
+# -----------------------------------------------------------------------------
+# Fair value and import duty
+# FV = COMEX * USDINR * (10 / 31.1035) * purity * (1 + duty)
+# GST (3%) is NOT in MCX futures prices and is not added.
+# -----------------------------------------------------------------------------
+fair_value:
+  purity: 0.995                # MCX GOLD is 995 fineness; COMEX quotes per fine oz
+  carry_adjust: true           # compare spot-equivalent prices: F * exp(-r * tau)
+  r_inr: 0.068                 # verify: use MIBOR / T-bill curve on real data
+  r_usd: 0.045                 # verify: use SOFR on real data
+
+duty:
+  base: market                 # market | tariff_value (CBIC tariff value proxy)
+  use_announcement_time: true  # markets reprice at announcement, not at notification
+  scenario: mfn                # mfn | uae_cepa
+  table:
+    # Effective total = BCD + AIDC. Rows tagged verify must be checked against
+    # CBIC notifications before use.
+    - {date: 2013-08-13, bcd: 0.10,  aidc: 0.00,  verify: true}
+    - {date: 2019-07-06, bcd: 0.125, aidc: 0.00,  verify: true, announced: "2019-07-05 11:00"}
+    - {date: 2021-02-02, bcd: 0.075, aidc: 0.025, verify: true, announced: "2021-02-01 11:00"}
+    - {date: 2022-07-01, bcd: 0.125, aidc: 0.025, verify: true}
+    - {date: 2024-07-23, bcd: 0.05,  aidc: 0.01,  announced: "2024-07-23 12:00"}  # announcement time: verify
+    - {date: 2026-05-13, bcd: 0.10,  aidc: 0.05}
+  scenarios:
+    uae_cepa:                  # concessional TRQ rate under India-UAE CEPA  # verify
+      - {date: 2026-05-13, total: 0.14}
+  tariff_value:
+    fix_days: [1, 16]          # proxy: CBIC re-notifies the tariff value roughly fortnightly  # verify
+  naive_constant_duty: null    # null = duty in force on the first bar
+
+# -----------------------------------------------------------------------------
+# Contracts and rolls
+# -----------------------------------------------------------------------------
+contracts:
+  mcx:
+    GOLD:  {lot_grams: 1000, quote_grams: 10, tick: 1.0, expiry_months: [2, 4, 6, 8, 10, 12], expiry_day: 5}  # verify
+    GOLDM: {lot_grams: 100,  quote_grams: 10, tick: 1.0, expiry_months: [2, 4, 6, 8, 10, 12], expiry_day: 5}  # verify (GOLDM may list monthly)
+  comex:
+    GC:  {oz: 100, tick: 0.10, months: [2, 4, 6, 8, 10, 12]}
+    MGC: {oz: 10,  tick: 0.10, months: [2, 4, 6, 8, 10, 12]}
+  usdinr:
+    lot_usd: 1000
+    tick: 0.0025
+
+rolls:
+  mcx_days_before_expiry: 5    # business days
+  comex_days_before_fnd: 2     # business days before first notice day
+  adjustment: ratio            # ratio | difference (back-adjusted series for charts only)
+  usdinr_monthly: true         # book monthly roll costs on the FX hedge leg
+
+# -----------------------------------------------------------------------------
+# Sizing
+# -----------------------------------------------------------------------------
+sizing:
+  initial_capital_inr: 20000000     # Rs 2 crore
+  mcx_contract: GOLD
+  mcx_lots: 3
+  comex_contracts: [GC, MGC]        # integer rounding uses both
+  hedge_mode: value                 # value | quantity | model (model = Kalman beta when available)
+  fx_hedge: false                   # third leg: NSE USDINR futures
+
+# -----------------------------------------------------------------------------
+# Execution and costs (all INR unless stated)
+# -----------------------------------------------------------------------------
+execution:
+  price: next_close            # next_close (next snapshot) | next_open
+
+costs:
+  mcx:
+    brokerage_per_order: 20.0      # verify (discount-broker flat fee)
+    brokerage_pct: 0.0003          # the lower of flat and pct is charged  # verify
+    exchange_txn_pct: 0.000021     # MCX non-agri futures, both sides  # verify
+    ctt_sell_pct: 0.0001           # CTT 0.01% on sell side, non-agri futures
+    stamp_buy_pct: 0.00002         # verify
+    sebi_fee_pct: 0.000001         # Rs 10 per crore  # verify
+    gst_pct: 0.18                  # on brokerage + exchange + SEBI fees
+    slippage_ticks: 1.0
+  comex:                           # USD per contract per side
+    GC:  {commission: 1.50, exchange_fees: 1.70, slippage_ticks: 1.0}   # verify
+    MGC: {commission: 0.75, exchange_fees: 0.65, slippage_ticks: 1.0}   # verify
+  usdinr:
+    brokerage_per_order: 20.0      # verify
+    exchange_txn_pct: 0.0000035    # verify
+    stamp_buy_pct: 0.000001        # verify
+    sebi_fee_pct: 0.000001         # verify
+    gst_pct: 0.18
+    slippage_ticks: 1.0
+
+margin:                         # SPAN-like % of notional per leg  # verify
+  mcx_pct: 0.09
+  comex_pct: 0.07
+  usdinr_pct: 0.03
+  max_margin_pct_of_equity: 0.60
+  max_margin_inr: 15000000
+
+# -----------------------------------------------------------------------------
+# Risk controls
+# -----------------------------------------------------------------------------
+risk:
+  max_lots_mcx: 10
+  max_lots_comex: 10              # per contract type
+  max_lots_usdinr: 600
+  max_gross_notional_inr: 100000000
+  daily_loss_limit_inr: 400000
+  max_drawdown_pct: 0.15          # kill switch: flatten and stop trading
+  policy_guard:
+    enabled: true
+    pre_days: 2                   # applies to scheduled events only
+    post_days: 3
+    auto_add_duty_changes: true   # every duty-table row becomes an unscheduled event
+    events:                       # verify dates and times
+      - {time: "2023-02-01 11:00", name: "Union Budget FY24",        scheduled: true}
+      - {time: "2024-02-01 11:00", name: "Interim Budget FY25",      scheduled: true}
+      - {time: "2024-07-23 11:00", name: "Union Budget FY25",        scheduled: true}
+      - {time: "2025-02-01 11:00", name: "Union Budget FY26",        scheduled: true}
+      - {time: "2026-02-01 11:00", name: "Union Budget FY27",        scheduled: true}
+
+# -----------------------------------------------------------------------------
+# Signal models
+# -----------------------------------------------------------------------------
+signal_rules:                     # shared by all models
+  z_in: 2.0
+  z_out: 0.25
+  z_stop: 4.0
+  max_hold_bars: 290              # ~10 MCX sessions at 30-min bars
+  cooldown_bars: 29               # after a stop: one session
+
+models:
+  A:
+    lookback: 290                 # bars
+    optimize: true                # pick (lookback, z_in) on each training window
+    grid:
+      lookback: [145, 290, 580]
+      z_in: [1.5, 2.0, 2.5]
+    quick_sim_cost_bps: 3.0       # round-trip cost used for in-sample selection only
+  A_naive:
+    lookback: 290
+    optimize: false
+  B:
+    regressor: comex_fx           # comex_fx (spec) | fair_value (duty-aware)
+    init_bars: 200
+    mle_max_bars: 6000            # cap on training bars used in the likelihood (speed)
+    burn_in: 50
+  C:
+    lookback: 290
+    p_threshold: 0.6
+    n_iter: 60
+    feature_bars: 29              # basis change over ~1 MCX session; 1-bar changes mostly pick out fat-tail jumps
+
+# -----------------------------------------------------------------------------
+# Evaluation
+# -----------------------------------------------------------------------------
+walk_forward:
+  train_months: 12
+  test_months: 3
+  window: rolling                 # rolling | expanding
+
+evaluation:
+  event_window_days: 10
+  heatmap:
+    z_in: [1.5, 2.0, 2.5, 3.0]
+    lookback: [97, 145, 290, 580, 870]
+  cost_multipliers: [0.5, 1.0, 1.5, 2.0, 3.0]
+  bootstrap: {n: 2000, block_days: 5}

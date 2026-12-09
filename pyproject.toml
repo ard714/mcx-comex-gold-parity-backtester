@@ -1,0 +1,17 @@
+[project]
+name = "backtester"
+version = "0.1.0"
+description = "MCX vs COMEX gold landed-parity spread backtester"
+requires-python = ">=3.10"
+dependencies = ["numpy", "pandas>=2.0", "scipy", "matplotlib", "pyyaml"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["backtester*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:dash -p no:cacheprovider"
+filterwarnings = ["ignore::DeprecationWarning"]

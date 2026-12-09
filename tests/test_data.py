@@ -126,3 +126,44 @@ def test_file_loaders_round_trip_synthetic_csvs(cfg, market, tmp_path):
     c = deep_merge(cfg, {"data": {"source": "files", "files": files}})
     m = build_market(c)
     pd.testing.assert_series_equal(m.frame["basis"], market.frame["basis"], check_exact=False, rtol=1e-12)
+
+
+def test_real_data_style_config_single_series_scale_and_window(cfg, market, tmp_path):
+    """Spot/ETF-style legs: one series each, no rolls, a constant price scale fixed
+    from the first bars, and a date window."""
+    from backtester.config import deep_merge
+    from backtester.data.pipeline import build_market
+    from backtester.data.synthetic import generate_synthetic
+    syn = generate_synthetic(cfg)
+    held = market.frame["mcx_contract"].iloc[0]
+    one = {}
+    for leg, df, name in (("mcx", syn.mcx, "PROXY"), ("comex", syn.comex, "XAU"), ("usdinr", syn.usdinr, "USDINR")):
+        d = df[df["contract"] == (held if leg == "mcx" else df["contract"].iloc[0])].copy()
+        if leg == "mcx":
+            d[["open", "high", "low", "close"]] /= 1000.0          # an "ETF unit" price
+        d["contract"] = name
+        d["timestamp"] = d["timestamp"].dt.strftime("%Y-%m-%d %H:%M:%S+00:00")
+        p = tmp_path / f"{leg}.csv"
+        d.drop(columns=["bar_start", "expiry"]).to_csv(p, index=False)
+        one[leg] = {"path": str(p), "format": "generic", "tz": "UTC", "timestamp_convention": "end",
+                    "bar_minutes": 15, "single_series": leg != "usdinr"}
+    one["mcx"].update(price_scale="auto", calib_bars=10)
+    c = deep_merge(cfg, {"data": {"source": "files", "files": one, "end": "2024-01-20"},
+                         "fair_value": {"carry_adjust": False}})
+    m = build_market(c)
+    f = m.frame
+    assert not f["mcx_roll"].any() and not f["cmx_roll"].any()
+    assert f.index[-1] <= pd.Timestamp("2024-01-20", tz=cal.IST)
+    assert 900 < m.info["mcx_price_scale"] < 1100                 # undoes the /1000
+    assert abs(np.median(f["basis"].iloc[:10])) < 1e-9            # calibrated level
+
+
+def test_config_inheritance(tmp_path):
+    from backtester.config import load_config
+    from pathlib import Path
+    base = Path(__file__).resolve().parent.parent / "configs" / "gold_spread.yaml"
+    child = tmp_path / "child.yaml"
+    child.write_text(f"base: {base.as_posix()}\nsignal_rules: {{z_in: 1.7}}\n")
+    c = load_config(child)
+    assert c["signal_rules"]["z_in"] == 1.7 and c["signal_rules"]["z_stop"] == 4.0
+    assert c["duty"]["table"][-1]["date"] is not None

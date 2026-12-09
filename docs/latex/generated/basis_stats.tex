@@ -1,0 +1,16 @@
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Mean-reversion diagnostics of the daily basis (last snapshot per day, duty-aware). VR(5) $<1$ and negative AC$_1$ indicate short-horizon reversal.}
+\label{tab:basisstats}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Dataset & Days & Std (bp) & $\Delta$ std & AR(1) $\phi$ & Half-life (d) & AC$_1(\Delta b)$ & VR(5) & ADF & $p$ \\
+\midrule
+synthetic (30-min, generator) & 1002 & 49 & 29.8 & 0.812 & 3.3 & -0.108 & 0.71 & -9.70 & 0.000 \\
+real hourly (GOLDBEES proxy) & 677 & 139 & 58.2 & 0.911 & 7.4 & -0.199 & 0.48 & -2.16 & 0.222 \\
+real daily (GOLDBEES proxy) & 3094 & 302 & 105.4 & 0.936 & 10.5 & -0.382 & 0.30 & -4.23 & 0.001 \\
+\bottomrule
+\end{tabular}}
+\end{table}

@@ -1,0 +1,21 @@
+\begin{table}[H]
+\centering
+\small
+\caption{Test suite (pytest).}
+\label{tab:tests}
+\begin{tabular}{lrp{0.68\textwidth}}
+\toprule
+File & Tests & What is checked \\
+\midrule
+test\_data.py & 13 & roll and expiry calendars, DST-aware session, as-of alignment never using future prints, staleness, bar-start shift, contract parsing, continuous series/back-adjustment, synthetic properties, file-loader round trip \\
+test\_execution.py & 12 & hand-computed MCX/COMEX/USDINR costs, cost multiplier, lot rounding incl.\ ties, margin cap, $t+1$ execution, attribution identity, PnL through a roll \\
+test\_fair\_value.py & 5 & hand-computed fair value (market and tariff base), basis sign, duty lookup with announcement times and CEPA scenario, constant-duty shift \\
+test\_hmm.py & 3 & EM recovers states and variances; filtered probabilities causal; MR-state identification \\
+test\_kalman.py & 3 & filter recovers known $\alpha_t,\beta_t$; MLE recovers noise scale; causal scoring on market data \\
+test\_no\_lookahead.py & 7 & end-to-end perturbation of raw data after $T$ for all models + engine; negative control must fail \\
+test\_risk.py & 6 & policy guard windows (scheduled vs unscheduled), auto-added duty events, daily loss limit, kill switch, margin resize/reject, lot limits, guard flattening \\
+test\_signals.py & 6 & state machine: entry direction, take profit, stop with cool-down, time stop, regime/entry blocks; rolling $z$ excludes current bar; in-sample grid fit \\
+\textbf{Total} & \textbf{55} &  \\
+\bottomrule
+\end{tabular}
+\end{table}

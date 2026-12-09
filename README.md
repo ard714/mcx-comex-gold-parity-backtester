@@ -8,14 +8,21 @@ data plugs in through loaders.
 ```bash
 pip install -r requirements.txt
 python -m backtester run --config configs/gold_spread.yaml          # ~2 min, writes output/gold_spread_demo/
-python -m pytest                                                     # 53 tests, ~10 s
+python -m pytest                                                     # 55 tests
 ```
 
-A full sample report (synthetic data) is committed at
-[`docs/sample_report/report.md`](docs/sample_report/report.md) (HTML version alongside).
+Reports committed in this repo:
 
-> **The headline numbers in this repo come from synthetic data whose basis is
-> mean-reverting by construction.** They show that the machinery works and how the
+* **Full technical report (PDF, 46 pages):** [`docs/latex/report.pdf`](docs/latex/report.pdf):
+  method, validation, synthetic and real-data results, discussion, limitations.
+* Synthetic run: [`docs/sample_report/report.md`](docs/sample_report/report.md)
+* Real data: [`docs/real_hourly/report.md`](docs/real_hourly/report.md) (aligned, 2024–2026) and
+  [`docs/real_daily/report.md`](docs/real_daily/report.md) (asynchronous, 2014–2026), plus
+  diagnostics in [`docs/real_analysis/`](docs/real_analysis/).
+
+> **Real-data verdict: no robust edge found.** See [Real-data results](#real-data-results).
+> The synthetic headline numbers below come from data whose basis is
+> mean-reverting by construction. They show that the machinery works and how the
 > models behave around duty changes. They say nothing about whether the trade makes
 > money on real MCX/COMEX prices. See [Results](#results-and-what-they-do-and-dont-show)
 > and [Why this may not work on real data](#why-this-may-not-make-money-on-real-data).
@@ -151,10 +158,46 @@ What to take from this:
   trades infrequently (~25 round trips a year), and CTT (1 bp on MCX sells) is the
   largest single fee.
 
+## Real-data results
+
+MCX futures history can't be downloaded freely, so the real runs use proxies:
+**GOLDBEES** (NSE gold ETF) for the domestic leg, **XAU/USD spot** (Dukascopy, hourly) or
+**GLD** (daily) for the international leg, and Yahoo **USD/INR**. Costs, lots and margin
+are still those of MCX GOLD and COMEX GC/MGC. Fetch with
+`python scripts/fetch_real_data.py`, run with `python scripts/real_data_analysis.py`.
+
+| run | model A net Sharpe | 95% CI | what's behind it |
+|---|---|---|---|
+| daily 2014–2026, 15:30 IST, *asynchronous* | 0.50 | 0.07 – 0.86 | mostly a timing artefact (below) |
+| hourly 2024–2026, all legs aligned | 0.87 | −0.17 – 1.57 | 78% of PnL from two trades |
+
+What we found:
+
+* **Asynchronous daily data fakes mean reversion.** GLD's last close is ~14 h older
+  than GOLDBEES's at 15:30 IST. On the overlap window, ~86% of the variance of daily
+  basis changes is timing error; with aligned prices for the same days, model A's
+  Sharpe (L=40) drops from 1.13 to −0.09.
+* **The hourly result rests on two trades.** One is a GOLDBEES premium spike and
+  collapse (21–22 Jan 2026: +490 bp then −8.5% overnight, gold −1.3%). That is a
+  feature of the ETF proxy, and the overnight fill only happened because NSE was
+  closed. The other is being long into the May 2026 duty hike. Excluding the best two
+  trades: A +₹13.7 L in 2.5 years, B and C negative.
+* **The duty table is necessary and roughly right.** A constant-duty basis jumps
+  ~800 bp at the 2024 cut and back at the 2026 hike. Domestic prices passed through
+  only 40–60% of the two big changes in the first week, so the duty-aware basis
+  shows a transient "dislocation" just after each change.
+* **A guard bug found on real data.** With daily bars and t+1 execution, a 2-day
+  pre-Budget window fills the flatten order *after* the 11:00 speech (it cost
+  ₹4.2 L on 23 Jul 2024). The daily config now uses 4 days.
+* **Proxy drift.** The daily basis drifts −58 bp/yr, matching the two ETFs'
+  expense-ratio difference. Rolling z-scores absorb it.
+
+Full discussion: sections 11–14 of [`docs/latex/report.pdf`](docs/latex/report.pdf).
+
 ## 5. Why this may not make money on real data
 
-I can't run real data here, so this is a list of what is most likely to go wrong,
-in rough order of importance:
+Written before the real-data runs; the real data confirmed points 1, 3 and 5. In rough
+order of importance:
 
 1. **The basis is not a free arbitrage.** Only RBI-nominated banks/agencies import
    gold. The domestic premium reflects import economics, quotas, festival demand and

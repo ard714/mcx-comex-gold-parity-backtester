@@ -1,0 +1,8 @@
+,real_daily
+grid_bars,3376
+kept_bars,3094
+dropped_bars,282
+mcx_price_scale,1003.0181219790179
+dropped_by_reason,"{'mcx_stale_or_missing': 193, 'comex_stale_or_missing': 88, 'usdinr_stale_or_missing': 1}"
+start,2014-01-01 15:30:00+05:30
+end,2026-12-09 15:30:00+05:30

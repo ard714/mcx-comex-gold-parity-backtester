@@ -1,0 +1,383 @@
+%======================================================================
+\section{Strategy rationale}
+\label{sec:rationale}
+%======================================================================
+
+India imports almost all of the gold it consumes. Ignoring frictions, a 10\,g bar of
+995-fine gold in India should therefore cost the international price, converted to
+rupees, plus the import duty: its \emph{landed parity}. MCX gold futures trade at a
+premium or discount to that parity. The premium reflects local supply and demand
+(festival and wedding demand, the import flow of RBI-nominated banks and agencies,
+quota and duty policy, the economics of unofficial imports) and the frictions of
+physically moving metal.
+
+The trade is a relative-value spread. When MCX is rich to parity, short MCX and buy
+COMEX gold; when MCX is cheap, do the reverse. The FX exposure can optionally be
+hedged with NSE USD/INR futures. The bet is that the premium mean-reverts faster
+than it costs to trade it, and that it does not trend through the stops.
+
+Two features make this harder than a textbook pairs trade:
+\begin{enumerate}
+\item \textbf{The duty is a policy variable.} It has moved between 6\% and 15\% several
+  times since 2013, sometimes at a scheduled Budget and sometimes by ad-hoc
+  notification. A fair value with a constant duty turns every change into a large,
+  permanent ``dislocation'' that a mean-reversion model will fade, and lose on.
+\item \textbf{The legs trade at different times and on different exchanges.} MCX
+  trades 09:00--23:30/23:55 IST; COMEX trades almost 24 hours. Comparing an MCX close
+  with a COMEX settlement creates spurious dislocations that ``revert'' as soon as the
+  stale leg updates: paper profits that cannot be captured.
+\end{enumerate}
+
+%======================================================================
+\section{Fair value}
+\label{sec:fv}
+%======================================================================
+
+COMEX GC quotes US dollars per \emph{fine} troy ounce; MCX GOLD quotes rupees per
+10\,g of 995 gold. The landed fair value in MCX units is
+\begin{equation}
+  FV_t \;=\; P^{\mathrm{COMEX}}_t \cdot X_t \cdot \frac{10}{31.1035} \cdot \pi \cdot (1+d_t),
+  \label{eq:fv}
+\end{equation}
+where $P^{\mathrm{COMEX}}$ is in \$/oz, $X_t$ is USD/INR, $31.1035$ is grams per troy
+ounce, $\pi = 0.995$ is the purity of the MCX contract, and $d_t = \mathrm{BCD}_t +
+\mathrm{AIDC}_t$ is the total import duty in force at time $t$. The basis is
+\begin{equation}
+  b_t \;=\; \ln \mathrm{MCX}_t - \ln FV_t ,
+  \label{eq:basis}
+\end{equation}
+positive when MCX is rich. GST (3\%) is not part of MCX futures prices and is not added.
+
+\paragraph{Worked example (unit test).} With $P=\$2400$, $X=83.50$, $\pi=0.995$ and
+$d=6\%$:\; $2400 \times 83.5 = 200{,}400$ \rupee/oz; $\times\,10/31.1035 = 64{,}430.05$
+\rupee/10\,g fine; $\times\,0.995 = 64{,}107.90$; $\times\,1.06 = 67{,}954.37$
+\rupee/10\,g. The test suite checks this to the paisa.
+
+\paragraph{Dated duty table.} $d_t$ is read from a dated table in the configuration
+(Table~\ref{tab:duty}), never hard-coded. Each row switches on at its effective date
+(00:00 IST), or at the \emph{announcement} time where one is given, because the market
+reprices when the Budget speech is read, not when the notification takes effect.
+Rows marked \emph{verify} must be checked against the CBIC notifications. Section
+\ref{sec:dutyverify} checks each row against the jump in the real price data.
+
+\input{generated/duty_table.tex}
+
+\paragraph{Tariff value.} Customs assesses duty on the CBIC \emph{tariff value}, a
+reference price notified roughly every fortnight, not on the market price. With
+\texttt{duty.base: tariff\_value} the fair value becomes
+\begin{equation}
+  FV_t = \tfrac{10}{31.1035}\,\pi \left( P_t X_t + d_t \, TV_t \, X^{\mathrm{cust}}_t \right),
+\end{equation}
+with $TV$ the tariff value (\$/oz) and $X^{\mathrm{cust}}$ the customs exchange rate.
+Notified values can be loaded from CSV; otherwise a proxy holds the last observed
+price fixed from each fortnightly fix date, using only past prices.
+
+\paragraph{Alternative duty scenario.} \texttt{duty.scenario: uae\_cepa} overrides the
+rate from 2026-05-13 with the 14\% concessional rate under the India--UAE CEPA tariff
+quota.
+
+\paragraph{Carry.} Both legs are futures with different expiries and funding rates
+(INR vs USD). Comparing raw front-month prices makes the basis jump at every roll and
+drift with time to expiry. Both legs are therefore converted to spot equivalents,
+$F e^{-r\tau}$, with $r_{\mathrm{INR}}$ and $r_{\mathrm{USD}}$ from the config. In the
+real-data runs both legs are already spot prices and carry adjustment is off.
+
+%======================================================================
+\section{System architecture}
+\label{sec:arch}
+%======================================================================
+
+The backtester is a Python package (pandas, numpy, scipy, matplotlib; statsmodels and
+hmmlearn are optional and not required) organised as in Table~\ref{tab:layout}. It is
+driven by one YAML configuration and a command-line entry point:
+\begin{Verbatim}[fontsize=\small]
+python -m backtester run --config configs/gold_spread.yaml [--models A,B] [--quick]
+                         [--no-guard] [--fx-hedge] [--scenario uae_cepa] [--data files]
+\end{Verbatim}
+
+\begin{table}[H]
+\centering\small
+\caption{Package layout.}
+\label{tab:layout}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Module & Responsibility \\
+\midrule
+\texttt{data/calendars} & MCX/COMEX/NSE expiries, first notice days, roll schedules, MCX session (DST-aware close) \\
+\texttt{data/duty} & dated duty table with announcement times and scenarios; tariff-value proxy \\
+\texttt{data/loaders} & Zerodha, Dhan, MCX bhavcopy and generic CSV loaders to one canonical long format; bar-start vs bar-end handling \\
+\texttt{data/synthetic} & cointegrated MCX/COMEX/USDINR generator with duty steps, regimes and fat tails \\
+\texttt{data/alignment} & snapshot grid, as-of joins within staleness limits, dropped-bar log \\
+\texttt{data/continuous} & continuous series from the roll calendar; ratio/difference back-adjustment (charts only) \\
+\texttt{data/pipeline} & raw legs $\to$ one aligned frame with fair value, basis and hedge ratios \\
+\texttt{models/} & fair value; common interface and state machine; models A, B, C \\
+\texttt{execution/} & cost model, integer-lot hedge sizing, margin model \\
+\texttt{risk/} & limits, daily loss limit, drawdown kill switch, policy event guard \\
+\texttt{backtest/} & bar-by-bar engine with attribution; walk-forward; metrics and bootstrap \\
+\texttt{reports/} & event study, parameter heatmap, cost curve; figures; Markdown/HTML report \\
+\texttt{tests/} & \NTests{} pytest tests (Section~\ref{sec:validation}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The data flow is strictly one-directional: raw legs $\to$ alignment $\to$ continuous
+series $\to$ fair value and basis $\to$ model scores $\to$ state machine $\to$
+engine. Models see only the aligned frame, and only through \texttt{fit} (training
+rows) and \texttt{score} (causal).
+
+%======================================================================
+\section{Data}
+\label{sec:data}
+%======================================================================
+
+\subsection{Canonical format and loaders}
+Every loader returns one row per (bar, contract) with the bar \emph{end} time in UTC
+(the time the close was observed), the bar start time (when the open was observed),
+contract code, expiry and OHLCV. The distinction matters: Zerodha and Dhan stamp
+intraday candles with their \emph{open} time. Treating that stamp as the time of the
+close would leak up to one bar of future into every signal, so the timestamp
+convention is a required loader setting. Daily MCX bhavcopy rows are stamped at that
+day's session close (23:30 or 23:55 IST depending on US daylight saving).
+
+\subsection{Time alignment}
+All legs are put on one grid of IST snapshot times inside the domestic session (bars
+mode, e.g.\ every 30 minutes) or one fixed time per day (daily-snapshot mode). The value
+of a leg at grid time $t$ is the last close observed at or before $t$ (a backward
+as-of join), and only if it is no older than that leg's staleness limit. Bars where any
+leg is missing or stale are \emph{dropped and counted by reason}; nothing is
+forward-filled beyond the limit. For next-open execution, the open is the first
+native bar that starts in $[t_{\mathrm{prev}}, t)$, i.e.\ the first price after the
+previous decision. The design never compares an MCX close with a COMEX settlement.
+
+\subsection{Continuous series and rolls}
+The held contract on each bar follows an explicit calendar: MCX GOLD expires on the
+5th of even months (previous business day if that is not a business day), rolled $N=5$
+business days before expiry; COMEX GC is rolled $N=2$ business days before first notice
+day (last business day of the month before delivery). The calendar depends only on
+dates, so it introduces no lookahead. On a roll bar the frame stores both the old and
+the new contract's prices, so PnL is marked on the contract actually held, and the roll
+is executed old $\to$ new at the bar close with both legs' fees and slippage booked as
+a separate \emph{roll cost}.
+
+Back-adjusted series (ratio or difference, selectable) are produced for charts and
+volatility estimates only. They are \textbf{not} used for signals: back-adjustment
+rewrites history with roll gaps that are only known later. Section~\ref{sec:validation}
+shows the no-lookahead test catching exactly this leak.
+
+\subsection{Synthetic data generator}
+\label{sec:synthetic}
+Because network access cannot be assumed, every test and the demo run on a generator
+built to exercise each part of the system. On a 15-minute UTC clock:
+\begin{itemize}
+\item $\ln P^{\mathrm{COMEX}}$ and $\ln X$ follow random walks with Student-$t$ ($\nu=4$)
+  shocks; gold has a two-state (calm/stressed) volatility regime; weekend moves are
+  damped.
+\item The basis is a regime-switching Ornstein--Uhlenbeck process,
+  $b_{t+1} = b_t + \kappa_{s_t}(\mu - b_t)\Delta + \sigma_{s_t}\sqrt{\Delta}\,\varepsilon_t$,
+  where the hidden state $s_t \in \{\text{mean-reverting}, \text{drifting}\}$ is a
+  Markov chain ($\kappa = 0.35$ vs $0.01$ per day, $\sigma = 22$ vs $35$\,bp per
+  $\sqrt{\text{day}}$).
+\item $\mathrm{MCX}^{\mathrm{spot}} = FV^{\mathrm{spot}} \exp(b_t + \text{transient}_t +
+  \text{noise}_t)$ using the same dated duty table, so MCX is cointegrated with
+  $P^{\mathrm{COMEX}} \cdot X$.
+\item At a duty change the market prices only 80\% of the move at once; the rest is a
+  transient dislocation decaying with a 4-day time constant. Basis volatility triples
+  within $\pm 2$ days of \emph{scheduled} events, and only \emph{after} unscheduled ones.
+  An earlier version raised it before unscheduled events as well, which leaked the
+  event date into the data; this was found and fixed.
+\item Every listed contract is priced off spot with carry; MCX trades only in its
+  session, COMEX nearly 24 hours with a daily break; random holidays and feed gaps
+  exercise the staleness logic.
+\end{itemize}
+
+\subsection{Real data}
+\label{sec:realdata}
+\input{generated/real_data_sources.tex}
+
+%======================================================================
+\section{Signal models}
+\label{sec:models}
+%======================================================================
+
+All models implement one interface: \texttt{fit(train)} estimates parameters from the
+training window only, and \texttt{score(data)} returns a causal signal $z_t$ (positive
+= domestic leg rich), optionally with a hedge ratio or a regime gate. A shared state
+machine turns $z_t$ into positions, so every model has identical entry, exit and stop
+logic:
+\begin{itemize}
+\item \textbf{Entry} when $z_{\mathrm{in}} \le |z_t| < z_{\mathrm{stop}}$, entries are
+  allowed and the regime gate is open: $z_t>0$ (MCX rich) $\Rightarrow$ short basis
+  (short MCX, long COMEX); $z_t<0$ $\Rightarrow$ long basis.
+\item \textbf{Exit} when $z$ returns inside $z_{\mathrm{out}}$ (take profit).
+\item \textbf{Stop} when $|z| \ge z_{\mathrm{stop}}$ against the position, then a cool-down.
+\item \textbf{Time stop} after \texttt{max\_hold\_bars}, then a cool-down.
+\end{itemize}
+
+\subsection{Model A: rolling z-score}
+\begin{equation}
+  z_t = \frac{b_t - \bar b_{t-L:t-1}}{s_{t-L:t-1}},
+\end{equation}
+the mean and standard deviation over the previous $L$ bars, \emph{excluding} the
+current one, so that a sudden dislocation shows at full size instead of being partly
+absorbed into its own mean. In walk-forward mode $(L, z_{\mathrm{in}})$ are chosen on
+each training window by a fast cost-aware simulation of the basis (one-bar execution
+delay, flat round-trip cost), never on test data. The \emph{naive} variant
+(A\_naive) runs the same model on a basis computed with a constant duty (the duty in
+force on the first bar).
+
+\subsection{Model B: Kalman filter}
+A time-varying hedge regression in state-space form:
+\begin{align}
+  \mathrm{MCX}_t &= \alpha_t + \beta_t\, (P^{\mathrm{COMEX}}_t X_t) + \varepsilon_t, &
+  \varepsilon_t &\sim N(0, R), \\
+  \alpha_t &= \alpha_{t-1} + \eta^\alpha_t, & \eta^\alpha_t &\sim N(0, Q_\alpha), \\
+  \beta_t &= \beta_{t-1} + \eta^\beta_t, & \eta^\beta_t &\sim N(0, Q_\beta).
+\end{align}
+With $H_t = (1, x_t)$, the filter predicts $\theta_{t|t-1} = \theta_{t-1|t-1}$,
+$P_{t|t-1} = P_{t-1|t-1} + \mathrm{diag}(Q_\alpha, Q_\beta)$, forms the innovation
+$e_t = y_t - H_t\theta_{t|t-1}$ with variance $F_t = H_t P_{t|t-1} H_t^\top + R$, and
+updates with gain $K_t = P_{t|t-1} H_t^\top / F_t$. The noise variances are estimated
+by maximising the prediction-error log-likelihood
+\begin{equation}
+  \ell(R, Q_\alpha, Q_\beta) = -\tfrac12 \sum_{t > \text{burn-in}} \left( \ln 2\pi + \ln F_t + e_t^2/F_t \right)
+\end{equation}
+over log-variances with scipy's L-BFGS-B, on the training window only. Prices are
+divided by a scale fixed on the training window so the variances are $O(1)$; $\beta$ is
+invariant to a common scale. The traded signal is the standardised innovation
+$z_t = e_t / \sqrt{F_t}$, and the hedge ratio is $\beta_{t|t-1}/10$ COMEX ounces per
+MCX gram. The regressor can be switched to the duty-aware fair value
+(\texttt{regressor: fair\_value}).
+
+\emph{Identification.} When $x_t$ moves little relative to its level, $\alpha$ and
+$\beta$ trade off against each other: errors in $\hat\alpha$ are almost exactly
+$-\bar x$ times errors in $\hat\beta$. The recovery test therefore uses a regressor with
+enough variation; on real data this shows up as $\alpha$ and $\beta$ jumping in
+opposite directions.
+
+\subsection{Model C: HMM regime gate}
+A two-state Gaussian hidden Markov model on basis changes $\Delta_h b_t = b_t - b_{t-h}$,
+fitted by Baum--Welch (EM) with scaled forward--backward recursions, implemented in
+numpy so hmmlearn is not needed. The ``mean-reverting'' state is identified on the
+training window: for each state $k$, regress $\Delta_h b_t$ on $(b_{t-h} - \bar b)$
+weighted by the smoothed state probabilities $\gamma_k(t)$; the state with the more
+negative slope is mean-reverting. Out of sample only \emph{filtered} probabilities
+$P(s_t = \mathrm{MR} \mid \Delta b_{1..t})$ are used (smoothed probabilities would use the
+future), and entries on model A's $z$ are allowed only when this exceeds 0.6.
+
+%======================================================================
+\section{Execution, costs, sizing and margin}
+\label{sec:execution}
+%======================================================================
+
+\paragraph{Timing.} A signal computed at the close of bar $t$ is executed at bar $t+1$:
+at the next snapshot (default) or at the first price after the decision (next open).
+There is no same-bar execution anywhere.
+
+\paragraph{Costs.} Fills are recorded at the snapshot price; slippage is charged as a
+separate cost so attribution can show it. Every rate is in the config (Table
+\ref{tab:costs}) and scaled by a multiplier for the cost-sensitivity analysis.
+
+\input{generated/cost_table.tex}
+
+For one MCX GOLD lot (1\,kg $=$ 100 $\times$ 10\,g) sold at \rupee72{,}000/10\,g
+(turnover \rupee72 lakh): brokerage \rupee20, transaction charge \rupee151.20, CTT
+\rupee720, SEBI fee \rupee7.20, GST \rupee32.11, total fees \rupee930.51, plus \rupee100
+slippage for one tick. The same lot bought costs \rupee354.51 in fees (stamp duty instead
+of CTT). These numbers are a unit test.
+
+\paragraph{Integer lots and the unhedged residual.} The MCX leg is sized in whole lots
+(3 GOLD lots by default). The ideal COMEX hedge in ounces is
+$Q^\ast = -\mathrm{dir} \cdot G \cdot h_t$, where $G$ is the MCX grams and $h_t$ the hedge
+ratio: notional-neutral $h_t = (\mathrm{MCX}_t/10)/(P_t X_t)$ by default; gold-content
+$\pi/31.1035$; or the Kalman $\beta_t/10$. $Q^\ast$ is rounded to the closest
+combination of GC (100\,oz) and MGC (10\,oz), with ties going to fewer contracts. The
+residual $Q^\ast - Q$ is reported per trade, in ounces and in MCX-gram equivalents, and
+its PnL is a separate attribution line. For 3 lots at 6\% duty, $Q^\ast \approx
+101.7$\,oz $\to$ 1 GC; at 15\%, $Q^\ast \approx 110.4$\,oz $\to$ 1 GC + 1 MGC.
+
+\paragraph{FX hedge (optional).} Long MCX / short COMEX is long USD against INR by the
+MCX notional: if USD/INR rises 1\%, the MCX leg gains about 1\% and the COMEX leg's
+dollar value does not change. The optional third leg sells that many dollars in NSE
+USD/INR futures (1{,}000 USD lots), with monthly roll costs.
+
+\paragraph{Margin.} Margin per leg is a configurable percentage of notional (MCX 9\%,
+COMEX 7\%, USD/INR 3\%) with no cross-exchange offset. An entry that breaches the cap,
+the smaller of 60\% of equity and \rupee1.5 crore, is resized down lot by lot, or
+rejected and logged.
+
+%======================================================================
+\section{Risk controls}
+\label{sec:risk}
+%======================================================================
+
+Applied by the engine at every bar close: maximum lots per leg; maximum gross notional;
+$z$-stop and time stop (state machine); a daily loss limit (flatten and block entries
+for the rest of the IST day); a maximum-drawdown kill switch (flatten and stop
+trading for good); and a \textbf{policy event guard} that flattens and blocks entries
+in a window around Budget days and duty changes. The guard can be switched off, and
+every study reports results both ways.
+
+\paragraph{The guard and lookahead.} A Budget date is announced weeks ahead, so
+flattening \emph{before} it is legitimate. An ad-hoc duty notification is not known in
+advance, so for unscheduled events the guard acts only from the announcement onwards.
+Flattening ahead of an unscheduled change would be a lookahead bug that makes the
+backtest look safer than it is. Every duty-table row is added automatically as an
+unscheduled event unless it coincides with a scheduled one.
+
+%======================================================================
+\section{Evaluation methodology}
+\label{sec:evaluation}
+%======================================================================
+
+\paragraph{Walk-forward.} The sample is cut into folds: train on
+$[t_k - T_{\mathrm{train}}, t_k)$, test on $[t_k, t_k + T_{\mathrm{test}})$, roll by
+$T_{\mathrm{test}}$ (rolling or expanding windows). Each model is fitted on the training
+rows only and scored on train $\cup$ test (so rolling windows and filters are warm), and
+only the test rows are kept. The test rows of all folds are stitched into one
+out-of-sample signal, and the engine runs once over the whole out-of-sample period,
+so positions carry across fold boundaries as they would live.
+
+\paragraph{Metrics.} Daily (IST trading-day) returns on equity; CAGR; annualised
+volatility; Sharpe and Sortino ($r_f = 0$, 252 days); maximum drawdown; Calmar; hit
+rate and average holding period per round trip; turnover (traded notional / capital
+per year); cost drag (costs / gross PnL); and gross vs net Sharpe.
+
+\paragraph{Attribution.} Per bar, with $V_t$ the signed MCX notional and $Q^\ast$ the
+ideal hedge:
+\begin{align*}
+  \text{FX} &= V_{t-1}\,(X_t/X_{t-1} - 1) + \text{PnL}^{\mathrm{USDINR\ leg}}, \\
+  \text{duty step} &= V_{t-1}\,[\ln(1+d_t) - \ln(1+d_{t-1})], \\
+  \text{lot rounding} &= (Q - Q^\ast)\,\Delta P_t\, X_t, \\
+  \text{basis} &= \text{PnL}^{\mathrm{MCX}} + \text{PnL}^{\mathrm{COMEX}}(Q^\ast) - \text{FX} - \text{duty step},
+\end{align*}
+plus trading and roll costs. The lines sum exactly to net PnL, which is a unit test.
+``Basis'' is the residual and includes carry and hedge-ratio drift.
+
+\paragraph{Inference.} A moving-block bootstrap of daily returns (2{,}000 resamples,
+5-day blocks) gives a 95\% interval for the Sharpe ratio and $P(\mathrm{Sharpe} \le 0)$.
+
+\paragraph{Event study.} For each duty change in the out-of-sample period: the basis
+before and after (duty-aware and constant-duty), the largest $|z|$ of each model,
+trades entered, and PnL in a window around the event with the guard on and off.
+
+\paragraph{Robustness.} A parameter heatmap of model A's Sharpe over
+$z_{\mathrm{in}} \times L$ (fixed parameters over the out-of-sample period; a sensitivity
+check, not a parameter search) and a cost-sensitivity curve over $0.5\times$--$3\times$
+the configured costs.
+
+%======================================================================
+\section{Validation}
+\label{sec:validation}
+%======================================================================
+
+\input{generated/tests_table.tex}
+
+\paragraph{No-lookahead test.} The strongest test perturbs the \emph{raw} data of all
+three legs after a time $T$ by random 3\% shocks and re-runs the entire pipeline:
+alignment, roll calendar, fair value, walk-forward fitting (including model A's
+in-sample grid search, the Kalman MLE and the HMM EM), all four models and the
+engine. It asserts that the aligned prices, basis, hedge ratios, $z$-scores, regime
+gates, positions, costs and equity at or before $T$ are unchanged. A \emph{negative
+control} runs the same check on a basis built from back-adjusted prices (which embed
+future roll gaps) and requires it to \textbf{fail}, which shows the test can detect a
+real leak.

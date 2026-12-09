@@ -1,0 +1,16 @@
+\begin{table}[H]
+\centering
+\small
+\caption{Real daily: block-bootstrap confidence intervals for the net Sharpe ratio (guard as configured).}
+\label{tab:daily_boot}
+\begin{tabular}{lrrrr}
+\toprule
+Model & Sharpe & 95\% lo & 95\% hi & $P(\mathrm{SR}\le 0)$ \\
+\midrule
+A rolling $z$ & 0.50 & 0.07 & 0.86 & 0.012 \\
+B Kalman & -0.23 & -0.76 & 0.31 & 0.808 \\
+C HMM-gated & 0.66 & 0.30 & 1.01 & 0.000 \\
+A naive (const.\ duty) & 0.49 & 0.04 & 0.84 & 0.017 \\
+\bottomrule
+\end{tabular}
+\end{table}

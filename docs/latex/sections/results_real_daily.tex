@@ -1,0 +1,191 @@
+%======================================================================
+\section{Real data: daily, 2014--2026 (asynchronous)}
+\label{sec:realdaily}
+%======================================================================
+
+\paragraph{Setup.} One snapshot a day at 15:30 IST, \dailyStart{} to \dailyEnd:
+\dailyBars{} days kept of \dailyGrid{} (\dailyDropped{} dropped, Table~\ref{tab:daily_drops},
+mostly NSE holidays and US holidays beyond the 72-hour staleness limit). The domestic leg
+is GOLDBEES scaled by \dailyScale{} to an MCX-equivalent rupee price per 10\,g. The
+international leg is GLD scaled to USD/oz, and FX is the Yahoo daily USD/INR.
+Walk-forward uses a 24-month rolling training window and 6-month test windows, so the
+out-of-sample period runs from January 2016 to December 2026 and covers all five duty
+changes. Model A picks $(L, z_{\mathrm{in}})$ from $\{20,40,60,120\}\times\{1.5,2,2.5\}$
+in each training window. The time stop is 20 trading days and the cooldown 3 days.
+Sizing, costs and risk limits are as in the synthetic run: 3 MCX GOLD lots per signal,
+hedged notionally with GC/MGC, at full MCX and COMEX costs.
+
+\warnbox{\textbf{Read with Section~\ref{sec:async}.} Every result in this section uses the
+asynchronous snapshot. Over the window where it can be measured, that snapshot adds a
+timing error to the basis that reverses mechanically the next day, and a backtest
+books that reversal as profit at prices nobody could have traded.}
+
+\input{generated/daily_drops.tex}
+\input{generated/daily_metrics.tex}
+\input{generated/daily_bootstrap.tex}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../real_daily/figures/equity_drawdown.png}
+\caption{Real daily: out-of-sample cumulative net PnL and drawdown. Dashed lines: duty changes.}
+\label{fig:daily_equity}
+\end{figure}
+
+\paragraph{Headline.}
+\begin{itemize}
+\item Model A ends positive: net Sharpe \dailyAOnSharpe{} (gross \dailyAOnGrossSharpe), a
+  95\% block-bootstrap interval of \dailyACIlo{} to \dailyACIhi{}, \dailyAOnTrades{} trades
+  over eleven years, a \dailyAOnHit{} hit rate and a \dailyAOnDD{} maximum drawdown.
+\item Model C does better: Sharpe \dailyCOnSharpe, interval \dailyCCIlo{} to
+  \dailyCCIhi{}, from only \dailyCOnTrades{} trades.
+\item Model B loses (Sharpe \dailyBOnSharpe) and hits the 15\% drawdown kill switch in 2025.
+\item None of this is a profitable strategy. The returns are small for the risk taken
+  (A's CAGR is under 4\% on \rupee2 crore, at about 8\% volatility). They are concentrated in
+  time, and they rest on an asynchronous basis.
+\end{itemize}
+
+\input{generated/daily_yearly.tex}
+
+\paragraph{Where the money came from.} Table~\ref{tab:dailyyearly} splits net PnL by year.
+\dailyALastTwoShare{} of model A's total comes from the last two years, 2025 and 2026,
+almost all of it from 2026. In 2026 gold made the largest moves in the sample: a spike
+and crash in January and February, then the duty hike in May. Most of the rest comes
+from 2020 (the COVID crash and the August 2020 peak). From 2016 to 2019 and from 2022
+to 2024, A roughly breaks even after costs. The strategy, as tested, earns money in
+episodes of extreme gold volatility. In those episodes the asynchronous snapshot also
+produces its largest timing errors, because the overnight gold move is largest. This
+is the opposite of a steady parity-convergence premium.
+
+\input{generated/daily_attr.tex}
+
+\paragraph{Attribution.}
+\begin{itemize}
+\item \textbf{Basis convergence} (\rupee\dailyAAttrBasisConvergence{} lakh for A) is
+  the only source of profit.
+\item \textbf{Duty step} (\rupee\dailyAAttrDutyStep{} lakh). With the 4-day guard window
+  no model holds a position through a duty change. In the first run, with a 2-day
+  window, A, C and the naive model were long into the July 2024 cut, and this line
+  was $-$\rupee15.2 lakh.
+\item \textbf{FX} (\rupee\dailyAAttrFxUsdinr{} lakh for A). The notional-neutral hedge
+  leaves the rupee value of the COMEX leg exposed to USD/INR. This line would shrink
+  with the optional USD/INR futures hedge.
+\item \textbf{Costs} take \rupee\dailyAAttrTradingCosts{} lakh. That is about 13\% of
+  gross PnL, a low share because positions are held for about \dailyAHoldH{} hours
+  (five to six days) on average.
+\item \textbf{Lot-rounding residual} (about \dailyAResidOz\,oz per trade) is
+  negligible.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../real_daily/figures/basis_bands.png}
+\caption{Real daily: basis with model A entry bands and trades.}
+\label{fig:daily_basis}
+\end{figure}
+
+\paragraph{Model B.} The Kalman filter tracks the relation (Figure~\ref{fig:daily_kalman}):
+$\beta_t$ rises from about 0.16 to 0.22 over the period, and $\alpha_t$ absorbs most
+of the duty steps. Its standardised innovations, however, carry no exploitable reversal,
+as on synthetic data. They are a one-step forecast error from a model fitted to make
+exactly those errors unpredictable. The innovation series has its fattest tails in
+2025--26, and that is where B loses most.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../real_daily/figures/kalman_states.png}
+\caption{Real daily: Kalman filter states and the traded standardised innovation.}
+\label{fig:daily_kalman}
+\end{figure}
+
+\paragraph{Model C.} The HMM gate keeps C out of the market most of the time (\dailyCOnTrades{} trades
+in eleven years, against \dailyAOnTrades{} for A). The fitted ``mean-reverting'' state is the one
+with the more negative AR slope, and it is also the high-volatility state in all but one fold
+(Table~\ref{tab:daily_foldsC}). So C trades mostly in turbulent periods, which is where
+the daily basis's (partly artefactual) reversal is strongest. Its better Sharpe comes
+from fewer trades, not a different source of PnL. Its interval
+(\dailyCCIlo--\dailyCCIhi) is wide because it rests on very few trades, seven of them
+in 2026, and its best two trades make up \dailyCTopTwoShare{} of its PnL.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../real_daily/figures/hmm_regime.png}
+\caption{Real daily: HMM filtered probability of the mean-reverting regime and the entry gate.}
+\label{fig:daily_hmm}
+\end{figure}
+
+\paragraph{The naive constant-duty model} reaches a Sharpe (\dailyAnaiveOnSharpe) similar
+to A's, but in a worse way. It treats each duty change as a level shift, and its rolling
+window takes up to 60 days to absorb one. Its biggest gains come in 2025--26, when the
+level shift from the 2024 cut puts it on the right side of the 2026 hike. That gain is
+a windfall: the hike reverses the cut, which the naive model reads as the basis
+``reverting''.
+
+\subsection{Duty-change event study}
+
+\input{generated/daily_events.tex}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{\textwidth}\includegraphics[width=\textwidth]{../real_daily/figures/event_3_20240723.png}
+\caption{2024-07-23: duty cut 15\% $\to$ 6\%.}\end{subfigure}
+\begin{subfigure}{\textwidth}\includegraphics[width=\textwidth]{../real_daily/figures/event_4_20260513.png}
+\caption{2026-05-13: duty hike 6\% $\to$ 15\%.}\end{subfigure}
+\caption{Real daily event study. Top: duty-aware and constant-duty basis. Middle: model
+$z$-scores. Bottom: cumulative PnL in the window with the policy guard on and off.}
+\label{fig:daily_events}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{July 2024 (cut): a timing bug in the guard, found and fixed.} The 23 July
+  Budget was a scheduled event. In the first run the guard opened 2 calendar days
+  before the 11:00 speech, on Sunday 21 July. The first daily snapshot inside the
+  window was Monday 15:30. Its flatten order executes at the next snapshot, Tuesday
+  15:30, more than four hours \emph{after} the duty cut was announced. Model A's long
+  position therefore lost \rupee4.2 lakh on a trade the guard was meant to prevent.
+  With one bar a day and execution on the next bar, a pre-event window must cover at
+  least two trading days. The daily configuration now uses 4 calendar days. With it,
+  A closes the same position on Monday at a gain of \rupee1.5 lakh. With the guard off,
+  the models enter on the post-event $z$ spike of 5--7 caused by incomplete
+  pass-through (Section~\ref{sec:dutyverify}) and lose about \rupee6--8 lakh in the
+  window (Table~\ref{tab:daily_events}). This is the clearest case in the report of
+  the guard earning its keep.
+\item \textbf{May 2026 (hike).} This was an unscheduled change, so the guard acts only
+  after the announcement. Models A and C were flat at the time. With the guard off they
+  enter after the announcement and gain \rupee5.7 lakh. The naive model, whose
+  basis had read the 2024 cut as a permanent cheapening of MCX, was long MCX and gained
+  about \rupee7.7 lakh when the hike reversed the cut. That gain is luck.
+\item \textbf{2019--2022.} Across the three earlier changes the guard on/off difference
+  is a few lakh either way. There is no consistent sign, and five events are too few
+  to tell.
+\end{itemize}
+
+\subsection{Robustness}
+
+\input{generated/daily_heat.tex}
+\input{generated/daily_cost.tex}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{../real_daily/figures/heatmap.png}\end{subfigure}
+\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{../real_daily/figures/cost_sensitivity.png}\end{subfigure}
+\caption{Real daily: model A Sharpe over $(L, z_{\mathrm{in}})$ (left) and net Sharpe against a
+cost multiplier (right).}
+\label{fig:daily_robust}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Parameter grid.} All \dailyHeatN{} fixed-parameter runs are positive
+  (Sharpe \dailyHeatMin{} to \dailyHeatMax). Short lookbacks and low entry thresholds do
+  best, which is exactly where a one-day timing artefact would be exploited most.
+\item \textbf{Costs.} Costs are a small part of the story for a daily holding period:
+  A's Sharpe falls only from about 0.53 at half costs to 0.37 at three times costs.
+  On daily data the binding issue is the asynchrony, not costs.
+\item \textbf{Walk-forward choices.} The parameters picked by A
+  (Table~\ref{tab:daily_foldsA}) settle on $L=20$--$40$ and $z_{\mathrm{in}}=1.5$--$2$, with
+  in-sample Sharpes of 0.6--2.1. That is higher than the out-of-sample \dailyAOnSharpe, the usual
+  optimism of in-sample selection.
+\end{itemize}
+
+\input{generated/daily_foldsA.tex}
+\input{generated/daily_foldsC.tex}

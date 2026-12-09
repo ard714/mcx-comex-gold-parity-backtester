@@ -1,0 +1,122 @@
+%======================================================================
+\section{Discussion: does the trade work?}
+\label{sec:discussion}
+%======================================================================
+
+\subsection{Verdict}
+
+\textbf{On the data available here there is no evidence of a robust, tradeable edge.} The
+headline Sharpe ratios on real data are positive for the $z$-score models:
+\begin{itemize}
+\item Daily, model A: \dailyAOnSharpe.
+\item Daily, model C: \dailyCOnSharpe.
+\item Hourly, model A: \hourlyAOnSharpe.
+\end{itemize}
+None of them survives a close look:
+
+\begin{enumerate}
+\item \textbf{The daily results are mostly a timing artefact.} On the window where both
+  can be computed, about 86\% of the variance of daily basis changes in the
+  asynchronous series is timing error from stale international prices. The same
+  model that earns a Sharpe of \asyAsyncShB{} on asynchronous data earns \asyAlShB{} on
+  aligned data for the same days (Section~\ref{sec:async}).
+\item \textbf{The aligned hourly result rests on two trades.}
+  \begin{itemize}
+  \item The first is a premium spike and collapse in the GOLDBEES ETF in January 2026.
+    It is a feature of the proxy, which MCX futures would not share. The trade was
+    closed by a risk limit, and the fill came overnight only because NSE was shut.
+  \item The second is a position that happened to be long into the May 2026 duty
+    hike.
+  \end{itemize}
+  Without those two trades model A earned \rupee\hourlyAExTwo{} lakh in 2.5 years on
+  \rupee2 crore, and B and C lost money.
+\item \textbf{The intervals are wide.} The bootstrap interval for hourly A runs from
+  \hourlyACIlo{} to \hourlyACIhi. The daily intervals exclude zero, but they are
+  computed on the asynchronous series that item 1 discredits.
+\item \textbf{The domestic leg is not MCX.} Every real result is for a gold ETF standing
+  in for the futures. The trade as specified (MCX GOLD against COMEX GC) has not been
+  tested on its own prices here.
+\end{enumerate}
+
+\textbf{What the real data do support:}
+\begin{itemize}
+\item The basis is a bounded, slowly mean-reverting quantity once duty is accounted
+  for. The half-life is about one to two weeks, with large transients after duty
+  changes and demand shocks.
+\item The dated duty table is necessary: a constant-duty model reads a 2024-style duty
+  cut as an 800\,bp permanent dislocation.
+\item Duty changes pass through to domestic prices only partly at first, 40--60\% in
+  the first week for the two largest changes. A strategy that trades the duty-aware
+  basis right after a change is taking a view on that pass-through.
+\item The policy guard needs a pre-event window of at least one bar plus the execution
+  lag. A guard that looked fine on 30-minute synthetic data was too late on daily
+  bars.
+\end{itemize}
+
+\subsection{Why the edge is thin}
+
+\begin{itemize}
+\item \textbf{Arbitrage is restricted, not absent.} Only RBI-nominated banks and
+  agencies import gold. They do so at a cost (bank margins, freight, insurance,
+  refining, duty on the tariff value) that a single fair-value formula does not
+  capture exactly. When the basis moves outside their no-arbitrage band, they act and
+  the gap closes. Inside the band, the basis follows domestic supply and demand:
+  festivals, weddings, investment demand as in January 2026, and policy expectations.
+  These move it by hundreds of basis points over weeks. A $z$-score inside the band is
+  trading noise, and a $z$-score outside it is late.
+\item \textbf{Mean reversion is slow, and the shocks are large.} With a half-life of
+  one to two weeks and daily basis volatility of about 50\,bp, a position sized for the
+  normal range takes large losses in the tail episodes, which are exactly when the
+  $z$-score is most extreme.
+\item \textbf{Duty risk cannot be hedged.} A COMEX position does not hedge a change in
+  Indian tax. Five changes in seven years, two of them by 9 percentage points, mean a
+  basis trade is also short policy volatility.
+\item \textbf{Two-country execution.} Indian residents cannot trade COMEX on margin
+  under the LRS. The COMEX leg needs an IFSC (GIFT City) or offshore entity, with
+  separate margin, two currencies and no cross-margining. That adds funding and
+  operational costs not modelled here.
+\item \textbf{Costs are not the main obstacle.} At realistic institutional costs, the
+  cost-sensitivity curves are flat enough that costs alone do not decide the result.
+  The obstacle is that the gross signal is weak.
+\end{itemize}
+
+\subsection{What would change the conclusion}
+
+\begin{enumerate}
+\item \textbf{Real MCX futures data} at 15-minute resolution, including the evening
+  session that overlaps COMEX's most liquid hours. The proxy's NSE-only hours and its
+  ETF premium behaviour are the two biggest distortions in the real results.
+  Section~\ref{sec:swap} shows how to plug the data in.
+\item \textbf{Conditioning on the import band.} Instead of a rolling $z$-score, trade
+  only when the basis lies outside an estimated import-arbitrage band, i.e. landed
+  cost plus bank premium, from tariff values and bank import premia. That is where
+  physical arbitrage forces convergence.
+\item \textbf{Event-aware modelling.} Model the partial pass-through after duty changes
+  explicitly, for example as an exponential decay of the residual duty gap, rather
+  than treating the post-event basis as a dislocation.
+\item \textbf{The FX hedge.} The unhedged USD/INR line costs model A
+  \rupee\dailyAAttrFxUsdinr{} lakh on daily data. The optional USD/INR futures leg
+  should be switched on and evaluated.
+\item \textbf{More events.} Five duty changes are not enough to establish behaviour
+  around policy events. Extending the duty table back to 2012--2013, when duty went
+  from 2\% to 10\% in steps, would double the sample (verify the dates).
+\end{enumerate}
+
+\subsection{What the backtester itself got right}
+
+These points are independent of whether the trade works:
+\begin{itemize}
+\item \textbf{No lookahead.} The perturbation test shows that changing future data
+  never changes a past decision.
+\item \textbf{Bugs that bias results are caught and reported.} Three examples from this
+  project:
+  \begin{itemize}
+  \item the synthetic generator leaked event dates into the data;
+  \item the scheduled-event guard was late on daily bars;
+  \item bar timestamps can be read as bar start or bar end, a trap shown by the
+    GOLDBEES hourly bars.
+  \end{itemize}
+\item \textbf{Every number in this report comes from code.} PnL is attributed line by
+  line, so a windfall from a duty step or a single trade is visible rather than
+  buried in a Sharpe ratio.
+\end{itemize}

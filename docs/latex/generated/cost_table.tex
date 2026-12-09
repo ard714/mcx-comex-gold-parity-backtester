@@ -1,0 +1,23 @@
+\begin{table}[H]
+\centering
+\small
+\caption{Cost model.}
+\label{tab:costs}
+\begin{tabular}{llp{0.55\textwidth}}
+\toprule
+Leg & Item & Rate (configuration; all marked \emph{verify}) \\
+\midrule
+MCX & Brokerage & min(Rs 20, 0.03\% of turnover) per order \\
+MCX & Exchange transaction charge & 0.0021\% of turnover, both sides \\
+MCX & Commodity transaction tax (CTT) & 0.01\% of turnover, sell side only \\
+MCX & Stamp duty & 0.002\% of turnover, buy side only \\
+MCX & SEBI fee & 0.0001\% of turnover (Rs 10/crore) \\
+MCX & GST & 18\% of (brokerage + exchange + SEBI) \\
+MCX & Slippage & 1 tick = Rs 1/10\,g = Rs 100 per GOLD lot \\
+COMEX & GC commission + fees & \$1.50 + \$1.70 per contract per side \\
+COMEX & MGC commission + fees & \$0.75 + \$0.65 per contract per side \\
+COMEX & Slippage & 1 tick = \$0.10/oz (\$10 per GC, \$1 per MGC) \\
+NSE & USD/INR futures & Rs 20/order, 0.00035\% exchange, stamp, SEBI, GST; 1 tick (Rs 0.0025) slippage \\
+\bottomrule
+\end{tabular}
+\end{table}

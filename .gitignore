@@ -1,8 +1,12 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-output/
-data/
+/output/
+/data/
 *.egg-info/
 .venv/
 .claude/
+docs/latex/*.aux
+docs/latex/*.log
+docs/latex/*.toc
+docs/latex/*.out

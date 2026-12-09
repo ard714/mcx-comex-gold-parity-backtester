@@ -1,0 +1,84 @@
+%======================================================================
+\section{Swapping in real MCX and COMEX data}
+\label{sec:swap}
+%======================================================================
+
+The real-data runs here use proxies only because MCX and COMEX futures history is not
+freely downloadable. The pipeline is the same for real futures data. Export candles
+from a broker account (Zerodha Kite, Dhan, or any other source), and from a COMEX data
+vendor, and point the configuration at them:
+
+\begin{Verbatim}[fontsize=\small,frame=single]
+base: gold_spread.yaml
+data:
+  source: files
+  files:
+    mcx:    {path: data/mcx/GOLD*.csv, format: zerodha, root: GOLD,
+             tz: Asia/Kolkata, timestamp_convention: start, bar_minutes: 15}
+    comex:  {path: data/comex/GC*.csv, format: generic, root: GC,
+             tz: America/Chicago, timestamp_convention: start, bar_minutes: 15}
+    usdinr: {path: data/usdinr/usdinr.csv, format: generic,
+             tz: Asia/Kolkata, timestamp_convention: end, bar_minutes: 15}
+fair_value:
+  carry_adjust: true
+\end{Verbatim}
+
+\begin{itemize}
+\item \textbf{Formats.} \texttt{zerodha} (Kite candles: \texttt{date,open,high,low,close,volume}),
+  \texttt{dhan} (epoch or datetime \texttt{timestamp}), \texttt{bhavcopy} (MCX daily files,
+  stamped at the session close) and \texttt{generic}
+  (\texttt{timestamp,open,high,low,close,volume[,contract,expiry]}). Columns can be renamed
+  with \texttt{columns:}.
+\item \textbf{One file per contract.} If contract and expiry are not columns, they are
+  parsed from the file name (\texttt{GOLD25FEBFUT.csv}, \texttt{GCG25.csv}). The
+  continuous series is then built from the roll calendar, with no
+  \texttt{single\_series} flag.
+\item \textbf{Timestamp convention.} Broker candles are stamped at bar \emph{start}.
+  Declaring them as bar-end would leak one bar of the future into every signal, and
+  the no-lookahead test would not catch it, because the leak is in the input. The
+  same mistake was easy to make with Yahoo's hourly GOLDBEES bars here.
+\item \textbf{Then check:} the dropped-bar log (any leg dropped on more than a few
+  percent of bars means the staleness limits or the session times are wrong), and the
+  duty-verification table: with true MCX data, pass-through at the duty changes should
+  be close to 1.
+\end{itemize}
+
+%======================================================================
+\section{Reproducing this report}
+\label{sec:repro}
+%======================================================================
+
+\begin{Verbatim}[fontsize=\small,frame=single]
+pip install -r requirements.txt            # pandas numpy scipy matplotlib pyyaml
+pytest -q                                  # all tests, synthetic data only
+
+# synthetic study
+python -m backtester run --config configs/gold_spread.yaml --out docs/sample_report
+
+# real data: download, then run both studies
+python scripts/fetch_real_data.py --start 2024-02 --end 2026-11
+python scripts/real_data_analysis.py       # docs/real_hourly, docs/real_daily,
+                                           # docs/real_analysis
+# this report
+python scripts/build_latex.py              # docs/latex/generated/*.tex
+cd docs/latex && pdflatex report.tex && pdflatex report.tex
+\end{Verbatim}
+
+The data download respects each source's rate limits. The Dukascopy feed allows about
+one monthly file every few seconds, so 34 months of hourly XAU/USD takes over an hour.
+Downloaded files go to \texttt{data/real/} and are not committed, because the
+providers' terms do not allow redistribution. Every number in this report is a macro
+written by \texttt{build\_latex.py} from the CSV outputs, so the text cannot drift
+from the results.
+
+%======================================================================
+\section{Walk-forward fold detail}
+\label{sec:folds}
+%======================================================================
+
+\input{generated/syn_foldsA.tex}
+\input{generated/syn_foldsB.tex}
+\input{generated/daily_foldsB.tex}
+\IfFileExists{generated/hourly_foldsA.tex}{\input{generated/hourly_foldsA.tex}}{}
+\IfFileExists{generated/hourly_foldsB.tex}{\input{generated/hourly_foldsB.tex}}{}
+\IfFileExists{generated/hourly_foldsC.tex}{\input{generated/hourly_foldsC.tex}}{}

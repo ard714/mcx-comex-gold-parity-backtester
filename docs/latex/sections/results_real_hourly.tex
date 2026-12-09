@@ -1,0 +1,187 @@
+%======================================================================
+\section{Real data: hourly, 2024--2026 (aligned)}
+\label{sec:hourly}
+%======================================================================
+
+\paragraph{Setup.} This is the main real-data test, because the three legs are observed at
+the same time.
+\begin{itemize}
+\item \textbf{Snapshots:} every hour on the half hour from 10:30 to 15:30 IST, the hours
+  when NSE (and so GOLDBEES) trades. The period is \hourlyStart{} to \hourlyEnd. Of
+  \hourlyGrid{} grid points, \hourlyBars{} are kept and \hourlyDropped{} dropped
+  (Table~\ref{tab:hourly_drops}): holidays, Yahoo's patchy hourly history, and
+  Dukascopy's weekend and maintenance gaps.
+\item \textbf{Timing of the legs:} XAU/USD and USD/INR are hourly bars ending exactly at
+  the snapshot. The GOLDBEES bar ends 15 minutes earlier. Every leg must be at most
+  30 minutes old, or the bar is dropped.
+\item \textbf{Walk-forward:} 4 months of training, 2-month test windows. The
+  out-of-sample period runs from June 2024 to November 2026, so it includes the July
+  2024 cut and the May 2026 hike.
+\item \textbf{Model settings:} the A grid is $L\in\{30,60,120\}$ hourly bars by
+  $z_{\mathrm{in}}\in\{1.5,2,2.5\}$. The time stop is 60 bars (about ten sessions).
+\item \textbf{Fills:} every signal is executed at the \emph{next} snapshot, one hour
+  later.
+\end{itemize}
+
+\input{generated/hourly_drops.tex}
+\input{generated/hourly_metrics.tex}
+\input{generated/hourly_bootstrap.tex}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../real_hourly/figures/equity_drawdown.png}
+\caption{Real hourly: out-of-sample cumulative net PnL and drawdown. Dashed lines: duty changes.}
+\label{fig:hourly_equity}
+\end{figure}
+
+\paragraph{Headline numbers.}
+\begin{itemize}
+\item \textbf{Model A:} net Sharpe \hourlyAOnSharpe{} (gross \hourlyAOnGrossSharpe), 95\%
+  bootstrap interval \hourlyACIlo{} to \hourlyACIhi{}, \hourlyAOnTrades{} trades,
+  \hourlyAOnHit{} hit rate, maximum drawdown \hourlyAOnDD.
+\item \textbf{Naive constant-duty model:} does best, at \hourlyAnaiveOnSharpe.
+\item \textbf{Models B and C:} both about 0.5, with intervals that include zero by a
+  wide margin.
+\end{itemize}
+On the surface this is the best real result in the report. It does not survive a look
+at where the money came from.
+
+\input{generated/hourly_concentration.tex}
+
+\paragraph{Two trades.} Table~\ref{tab:hourlyconc} ranks each model's trades by PnL.
+\begin{itemize}
+\item \textbf{21 January 2026: the GOLDBEES premium collapse.} On 20--21 January
+  GOLDBEES rose much faster than landed parity: the basis went from about $-100$\,bp to
+  $+490$\,bp in a day and a half while XAU/USD rose about 3.5\%. A, B and C all went short the
+  domestic leg.
+  \begin{itemize}
+  \item Model A's position lost \rupee6.7 lakh in its first hour. That tripped the
+    \rupee4 lakh daily loss limit, and the engine ordered it flat.
+  \item NSE was closed by then, so the order could only fill at the next snapshot, the
+    following morning. GOLDBEES had opened 8.5\% lower, while gold had fallen 1.3\%.
+  \item The forced exit therefore earned \rupee\hourlyABestOne{} lakh. B and C made
+    similar gains.
+  \end{itemize}
+  This pattern, an ETF running to a premium and then snapping back to its NAV, is
+  specific to the proxy. It is what happens when ETF demand outruns creation of new
+  units in a buying frenzy; NAV data were not available to confirm it. MCX GOLD
+  futures are arbitraged directly against physical gold and would not have shown
+  it. Even on MCX, which trades until 23:30, the flatten order would have filled the
+  same evening.
+\item \textbf{6--13 May 2026: the duty hike.} Model A and the naive model happened to be
+  long the domestic leg when the duty was raised from 6\% to 15\% (an unscheduled
+  change, so the guard could only act afterwards). The guard flattened them at the
+  first bar after the announcement, at a gain of \rupee20 lakh each. That is the duty
+  step in Table~\ref{tab:hourly_attr}: luck, not edge.
+\end{itemize}
+Without its two best trades, model A's net PnL is \rupee\hourlyAExTwo{} lakh over about
+2.5 years, on \rupee2 crore of capital. That is in the range of small positive numbers
+that the bootstrap interval cannot distinguish from zero. B and C are negative without
+their best two trades (\rupee\hourlyBExTwo{} and \rupee\hourlyCExTwo{} lakh).
+
+\input{generated/hourly_yearly.tex}
+\input{generated/hourly_attr.tex}
+
+\paragraph{Attribution.}
+\begin{itemize}
+\item \textbf{Basis convergence} is about \rupee33--36 lakh for every model. That
+  includes the 21 January trade, which accounts for most of it.
+\item \textbf{Duty step:} \rupee\hourlyAAttrDutyStep{} lakh for A and the naive model.
+  This is the mark-to-market of the full duty change on the open position. It is larger
+  than the trade's realised gain because only part of the hike had passed through to
+  the domestic price when the guard closed the position. The shortfall shows up as
+  negative basis convergence.
+\item \textbf{Costs:} \rupee\hourlyAAttrTradingCosts{} lakh for A, about 15\% of gross,
+  because hourly trades are shorter. The bigger cost effect shows in the gross vs net
+  Sharpe gap (\hourlyAOnGrossSharpe{} vs \hourlyAOnSharpe).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../real_hourly/figures/basis_bands.png}
+\caption{Real hourly: basis with model A entry bands and trades.}
+\label{fig:hourly_basis}
+\end{figure}
+
+\paragraph{Mean reversion on aligned data.} The aligned basis does mean-revert, but
+slowly and weakly. End-of-day values have an AR(1) half-life of \bsHourlyHL{} days and a
+variance ratio of \bsHourlyVR, against \bsDailyVR{} for the asynchronous series. The ADF
+test cannot reject a unit root over this window ($p=\bsHourlyADFp$), because the 2024
+cut leaves a transient lasting months. This is a weaker signal than the asynchronous
+data suggest, and it is spread over horizons of days to weeks. Over such horizons,
+duty news and domestic demand shocks (festivals, the January 2026 frenzy) move the
+basis by more than the reversion does.
+
+\subsection{Models B and C, and the duty events}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../real_hourly/figures/kalman_states.png}
+\caption{Real hourly: Kalman filter states and the traded standardised innovation.}
+\label{fig:hourly_kalman}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Model B} trades the Kalman innovation about once a week (\hourlyBOnTrades{}
+  trades). Without its best two trades it loses money.
+\item \textbf{Cost sensitivity of B} is not monotonic: a lower Sharpe at half costs than
+  at full costs. The cause is path dependence. Small changes in equity move the
+  daily-loss and kill-switch triggers, which change which trades happen, and in a
+  sample this small a single trade dominates.
+\item \textbf{Model C's} HMM gate cuts trading to \hourlyCOnTrades{} trades. On hourly
+  data it is as uninformative as on synthetic data.
+\end{itemize}
+
+\input{generated/hourly_events.tex}
+\input{generated/duty_verification_hourly.tex}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{\textwidth}\includegraphics[width=\textwidth]{../real_hourly/figures/event_0_20240723.png}
+\caption{2024-07-23 (cut).}\end{subfigure}
+\begin{subfigure}{\textwidth}\includegraphics[width=\textwidth]{../real_hourly/figures/event_1_20260513.png}
+\caption{2026-05-13 (hike).}\end{subfigure}
+\caption{Real hourly event study.}
+\label{fig:hourly_events}
+\end{figure}
+
+The hourly data show how the domestic price absorbed each duty change during the day.
+\begin{itemize}
+\item \textbf{July 2024 (cut).} The domestic price moved 19\% of the implied amount in
+  the first hour after the announcement, and \dvhourlyTwentyFourPass{} of it within five
+  hours. The rest followed over the next weeks.
+\item \textbf{May 2026 (hike).} Pass-through was faster: 58\% in the first hour and
+  \dvhourlyTwentySixPass{} within five hours.
+\item \textbf{In both cases the duty-aware basis jumps by 300--500\,bp against the
+  direction of the change}, and a $z$-score model sees this as an extreme signal ($|z|$
+  of 8--10). Trading it is a bet on how fast other traders absorb policy news, not on
+  parity. In Table~\ref{tab:hourly_events} the event-window PnL is dominated by the May
+  2026 windfall. Between guard on and off, the PnL differs by a few lakh in either
+  direction, which with two events supports no conclusion.
+\end{itemize}
+
+\subsection{Robustness}
+
+\input{generated/hourly_heat.tex}
+\input{generated/hourly_cost.tex}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{../real_hourly/figures/heatmap.png}\end{subfigure}
+\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{../real_hourly/figures/cost_sensitivity.png}\end{subfigure}
+\caption{Real hourly: model A Sharpe over $(L, z_{\mathrm{in}})$ and against a cost multiplier.}
+\label{fig:hourly_robust}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Parameter grid.} All \hourlyHeatN{} fixed-parameter runs are positive
+  (Sharpe \hourlyHeatMin{} to \hourlyHeatMax). That is less reassuring than it looks:
+  all of them run over the same 2.5 years, with the same two dominant episodes. The grid
+  tests sensitivity to parameters, not to removing those episodes.
+\item \textbf{Costs.} At three times the base costs A's Sharpe is still positive
+  (Table~\ref{tab:hourly_cost}), for the same reason: two large trades dwarf the costs.
+\item \textbf{Walk-forward selection.} The in-sample Sharpes picked by the
+  walk-forward (Table~\ref{tab:hourly_foldsA}) are 0.4--2.4 and well above the
+  out-of-sample figure.
+\end{itemize}

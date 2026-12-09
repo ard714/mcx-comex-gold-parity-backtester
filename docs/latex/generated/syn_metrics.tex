@@ -1,0 +1,21 @@
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Synthetic: out-of-sample performance (walk-forward). PnL and costs in Rs lakh; turnover in multiples of capital per year.}
+\label{tab:syn_metrics}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrrrrrrrrr}
+\toprule
+Model & Guard & Net PnL & Costs & CAGR & Vol & Sharpe & Gross Sh. & Sortino & Max DD & Calmar & Trades & Hit & Hold (h) & Turn. \\
+\midrule
+A rolling $z$ & on & 83.5 & 6.9 & 12.5\% & 4.4\% & 2.71 & 2.92 & 5.08 & -3.4\% & 3.71 & 74 & 80\% & 108 & 168.0 \\
+A rolling $z$ & off & 102.8 & 7.6 & 15.1\% & 4.7\% & 3.02 & 3.22 & 6.06 & -3.3\% & 4.60 & 81 & 80\% & 104 & 182.4 \\
+B Kalman & on & -29.8 & 25.3 & -5.3\% & 1.4\% & -3.76 & -0.62 & -4.02 & -14.9\% & -0.36 & 315 & 31\% & 1 & 630.0 \\
+B Kalman & off & -30.0 & 25.0 & -5.4\% & 1.6\% & -3.52 & -0.63 & -3.85 & -15.0\% & -0.36 & 316 & 31\% & 1 & 615.8 \\
+C HMM-gated & on & 82.3 & 8.0 & 12.4\% & 8.7\% & 1.38 & 1.52 & 4.01 & -5.2\% & 2.38 & 88 & 67\% & 91 & 198.1 \\
+C HMM-gated & off & 99.2 & 8.6 & 14.6\% & 8.6\% & 1.63 & 1.78 & 4.76 & -5.0\% & 2.91 & 95 & 68\% & 88 & 212.3 \\
+A naive (const.\ duty) & on & 81.5 & 9.6 & 12.3\% & 8.9\% & 1.34 & 1.50 & 3.62 & -5.2\% & 2.36 & 107 & 65\% & 92 & 235.9 \\
+A naive (const.\ duty) & off & 66.3 & 10.6 & 10.2\% & 9.4\% & 1.08 & 1.25 & 2.59 & -7.7\% & 1.32 & 117 & 64\% & 92 & 257.0 \\
+\bottomrule
+\end{tabular}}
+\end{table}

@@ -1,0 +1,94 @@
+# Real data, daily snapshots at the NSE close (15:30 IST), 2014-2026: the LONG,
+# ASYNCHRONOUS run.
+# Domestic leg: GOLDBEES (Nippon India ETF Gold BeES) close, 15:30 IST, as a PROXY for
+#   MCX GOLD, converted to INR/10 g with one constant calibrated on the first 20 bars.
+# International leg: GLD (SPDR Gold Shares, physical spot gold) daily close, 16:00 ET,
+#   scaled to USD/oz (~0.094 oz per share). At 15:30 IST the latest GLD close is the
+#   PREVIOUS US session (13-14 h stale; ~61 h on Mondays).
+# USD/INR: Yahoo daily bar, latest known at 15:30 IST is the previous UTC day (~10.5 h).
+# So the international legs are hours older than the domestic one. This is causal (no
+# future data) but asynchronous, the close-vs-close setup the spec warns about. It is run
+# because it is the only free source covering 2014-2026 (five duty changes), and its
+# asynchrony bias is measured against aligned hourly data in the report.
+# Costs: as if executed in MCX GOLD and COMEX GC/MGC. No rolls (spot proxies).
+# Fetch the data first:  python scripts/fetch_real_data.py
+base: gold_spread.yaml
+
+run:
+  name: real_daily
+  models: [A, B, C, A_naive]
+
+data:
+  source: files
+  start: 2014-01-01
+  files:
+    mcx:    {path: data/real/goldbees_1d.csv, format: generic, tz: Asia/Kolkata, timestamp_convention: end,
+             bar_minutes: 375, single_series: true, price_scale: auto, calib_bars: 20}
+    comex:  {path: data/real/gld_1d.csv, format: generic, tz: UTC, timestamp_convention: end,
+             bar_minutes: 390, single_series: true, price_scale: 10.64}   # 1 / 0.094 oz per share
+    usdinr: {path: data/real/usdinr_1d.csv, format: generic, tz: UTC, timestamp_convention: end,
+             bar_minutes: 1440}
+
+alignment:
+  mode: daily_snapshot
+  snapshot_time: "15:30"
+  max_staleness: {mcx: 5min, comex: 72h, usdinr: 72h}
+  mcx_session: {open: "09:15", close_us_dst: "15:30", close_us_std: "15:30"}
+
+fair_value:
+  carry_adjust: false            # both legs are spot prices
+
+rolls:
+  usdinr_monthly: false
+
+risk:
+  policy_guard:
+    # 4 calendar days, not 2: with one snapshot a day and t+1 execution, a 2-day window that
+    # opens on a Sunday leaves one bar, and the flatten order fills on the event day itself,
+    # after an 11:00 Budget speech (this happened on 2024-07-23 in the first run).
+    pre_days: 4
+    events:                      # Union Budget days (verify times)
+      - {time: "2015-02-28 11:00", name: "Union Budget FY16", scheduled: true}
+      - {time: "2016-02-29 11:00", name: "Union Budget FY17", scheduled: true}
+      - {time: "2017-02-01 11:00", name: "Union Budget FY18", scheduled: true}
+      - {time: "2018-02-01 11:00", name: "Union Budget FY19", scheduled: true}
+      - {time: "2019-02-01 11:00", name: "Interim Budget FY20", scheduled: true}
+      - {time: "2019-07-05 11:00", name: "Union Budget FY20", scheduled: true}
+      - {time: "2020-02-01 11:00", name: "Union Budget FY21", scheduled: true}
+      - {time: "2021-02-01 11:00", name: "Union Budget FY22", scheduled: true}
+      - {time: "2022-02-01 11:00", name: "Union Budget FY23", scheduled: true}
+      - {time: "2023-02-01 11:00", name: "Union Budget FY24", scheduled: true}
+      - {time: "2024-02-01 11:00", name: "Interim Budget FY25", scheduled: true}
+      - {time: "2024-07-23 11:00", name: "Union Budget FY25", scheduled: true}
+      - {time: "2025-02-01 11:00", name: "Union Budget FY26", scheduled: true}
+      - {time: "2026-02-01 11:00", name: "Union Budget FY27", scheduled: true}
+
+signal_rules:
+  z_in: 2.0
+  z_out: 0.25
+  z_stop: 4.0
+  max_hold_bars: 20              # trading days
+  cooldown_bars: 3
+
+models:
+  A:
+    lookback: 60
+    optimize: true
+    grid: {lookback: [20, 40, 60, 120], z_in: [1.5, 2.0, 2.5]}
+    quick_sim_cost_bps: 3.0
+  A_naive: {lookback: 60, optimize: false}
+  B: {regressor: comex_fx, init_bars: 60, mle_max_bars: 3000, burn_in: 20}
+  C: {lookback: 60, p_threshold: 0.6, n_iter: 100, feature_bars: 1}
+
+walk_forward:
+  train_months: 24
+  test_months: 6
+  window: rolling
+
+evaluation:
+  event_window_days: 20
+  heatmap:
+    z_in: [1.5, 2.0, 2.5, 3.0]
+    lookback: [20, 40, 60, 120, 250]
+  cost_multipliers: [0.5, 1.0, 1.5, 2.0, 3.0]
+  bootstrap: {n: 2000, block_days: 5}

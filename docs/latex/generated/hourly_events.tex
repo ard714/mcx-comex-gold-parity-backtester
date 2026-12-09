@@ -1,0 +1,21 @@
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Real hourly: event study around duty changes. Basis in bp, 5-day means before/after; PnL in Rs lakh within the event window.}
+\label{tab:hourly_events}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrrrr}
+\toprule
+Event & Model & $b$ pre & $b$ post & naive pre & naive post & max $|z|$ & PnL guard on & PnL guard off & Trades \\
+\midrule
+2024-07-23 6.0\% & A rolling $z$ & -183 & 324 & -183 & -491 & 10.3 & 5.9 & 4.3 & 2 \\
+2024-07-23 6.0\% & B Kalman & -183 & 324 & -183 & -491 & 14.3 & 1.3 & 1.9 & 5 \\
+2024-07-23 6.0\% & C HMM-gated & -183 & 324 & -183 & -491 & 10.3 & 0.6 & -0.2 & 0 \\
+2024-07-23 6.0\% & A naive (const.\ duty) & -183 & 324 & -183 & -491 & 5.9 & -1.9 & -8.2 & 2 \\
+2026-05-13 15.0\% & A rolling $z$ & -365 & -637 & -1,180 & -637 & 8.7 & 18.7 & 28.5 & 3 \\
+2026-05-13 15.0\% & B Kalman & -365 & -637 & -1,180 & -637 & 8.7 & 0.0 & 0.0 & 0 \\
+2026-05-13 15.0\% & C HMM-gated & -365 & -637 & -1,180 & -637 & 8.7 & 0.0 & 11.2 & 0 \\
+2026-05-13 15.0\% & A naive (const.\ duty) & -365 & -637 & -1,180 & -637 & 7.6 & 20.0 & 14.6 & 1 \\
+\bottomrule
+\end{tabular}}
+\end{table}

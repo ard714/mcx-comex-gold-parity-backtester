@@ -1,0 +1,16 @@
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Asynchrony study: the daily 15:30 IST strategy on the same window (2024-02-02 to 2026-11-30), domestic leg identical, international legs taken three ways. Timing error $=$ standard deviation (bp) of the demeaned difference to the fully aligned basis. Model A with fixed lookback $L$, $z_{\mathrm{in}}=2$, full costs, no walk-forward fitting; trades and hit rate for $L=40$.}
+\label{tab:asynchrony}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Snapshot of the international legs & Days & $\Delta b$ std & AC$_1(\Delta b)$ & Timing err. & SR $L{=}20$ & SR $L{=}40$ & SR $L{=}60$ & Trades & Hit \\
+\midrule
+async (GLD prev close, daily FX) & 676 & 150.0 & -0.400 & 105.4 & 0.85 & 1.13 & 0.87 & 31 & 58\% \\
+FX aligned (GLD prev close, FX 15:30) & 663 & 144.6 & -0.411 & 99.0 & 0.90 & 0.81 & 0.79 & 31 & 39\% \\
+fully aligned (XAU and FX at 15:30) & 677 & 56.1 & -0.194 & 0.0 & 0.95 & -0.09 & -0.12 & 22 & 59\% \\
+\bottomrule
+\end{tabular}}
+\end{table}

@@ -1,0 +1,70 @@
+# Real data, hourly snapshots in the NSE session, Feb 2024 - Dec 2026.
+# All three legs are intraday and time-aligned: the grid sits on :30 IST, which is
+# exactly the end of the XAU/USD (Dukascopy) and USD/INR (Yahoo) hourly bars; the
+# GOLDBEES hourly bar (stamped at its START, 09:15, 10:15, ...) ends at :15, so the
+# domestic leg is 15 minutes older than the other two on every snapshot.
+# Domestic leg: GOLDBEES as a PROXY for MCX GOLD (see real_daily.yaml).
+base: gold_spread.yaml
+
+run:
+  name: real_hourly
+  models: [A, B, C, A_naive]
+
+data:
+  source: files
+  files:
+    mcx:    {path: data/real/goldbees_1h.csv, format: generic, tz: Asia/Kolkata, timestamp_convention: start,
+             bar_minutes: 60, single_series: true, price_scale: auto, calib_bars: 20}
+    comex:  {path: data/real/xauusd_1h.csv, format: generic, tz: UTC, timestamp_convention: end,
+             bar_minutes: 60, single_series: true}
+    usdinr: {path: data/real/usdinr_1h.csv, format: generic, tz: UTC, timestamp_convention: end,
+             bar_minutes: 60}
+
+alignment:
+  mode: bars
+  freq: 60min
+  max_staleness: {mcx: 30min, comex: 30min, usdinr: 30min}
+  mcx_session: {open: "09:30", close_us_dst: "15:30", close_us_std: "15:30"}   # grid 10:30 ... 15:30 IST
+
+fair_value:
+  carry_adjust: false
+
+rolls:
+  usdinr_monthly: false
+
+risk:
+  policy_guard:
+    events:
+      - {time: "2024-07-23 11:00", name: "Union Budget FY25", scheduled: true}
+      - {time: "2025-02-01 11:00", name: "Union Budget FY26", scheduled: true}
+      - {time: "2026-02-01 11:00", name: "Union Budget FY27", scheduled: true}
+
+signal_rules:
+  z_in: 2.0
+  z_out: 0.25
+  z_stop: 4.0
+  max_hold_bars: 60              # ~10 sessions of 6 hourly bars
+  cooldown_bars: 6
+
+models:
+  A:
+    lookback: 60
+    optimize: true
+    grid: {lookback: [30, 60, 120], z_in: [1.5, 2.0, 2.5]}
+    quick_sim_cost_bps: 3.0
+  A_naive: {lookback: 60, optimize: false}
+  B: {regressor: comex_fx, init_bars: 60, mle_max_bars: 3000, burn_in: 20}
+  C: {lookback: 60, p_threshold: 0.6, n_iter: 100, feature_bars: 6}
+
+walk_forward:
+  train_months: 4                # so the OOS period starts before the 2024-07-23 duty cut
+  test_months: 2
+  window: rolling
+
+evaluation:
+  event_window_days: 10
+  heatmap:
+    z_in: [1.5, 2.0, 2.5, 3.0]
+    lookback: [30, 60, 120, 240, 480]
+  cost_multipliers: [0.5, 1.0, 1.5, 2.0, 3.0]
+  bootstrap: {n: 2000, block_days: 5}

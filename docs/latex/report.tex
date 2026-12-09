@@ -1,0 +1,70 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,longtable,tabularx,array}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{fancyvrb}
+\usepackage{url}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\newcommand{\rupee}{Rs~}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\definecolor{warnbg}{HTML}{FFF4E0}
+\newcommand{\warnbox}[1]{\par\noindent\colorbox{warnbg}{\parbox{\dimexpr\textwidth-2\fboxsep}{\small #1}}\par}
+
+\input{generated/numbers.tex}
+\newcommand{\realverdict}{the headline Sharpe ratios are positive (\dailyAOnSharpe{} daily,
+\hourlyAOnSharpe{} hourly for the $z$-score model), but they do not hold up. The daily figure
+is inflated by non-synchronous prices: on aligned data for the same days the effect
+largely disappears. The hourly figure rests on two trades, an ETF premium collapse
+specific to the proxy and a position that happened to be long into a duty hike.
+Without them it earns little. We find no evidence of a robust edge after
+costs.}
+
+\title{\textbf{MCX Gold vs COMEX Gold: a Landed-Parity Spread Backtester}\\[0.4em]
+\large Design, validation, and results on synthetic and real data}
+\author{Research backtester: technical report}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This report documents a research backtester for the domestic premium or discount of
+Indian (MCX) gold futures over their \emph{landed parity}: the COMEX gold price
+converted to rupees and grossed up for import duty. The duty comes from a dated
+table rather than a constant. The system aligns the three legs (domestic gold,
+international gold, USD/INR) on a common snapshot grid with staleness limits. It
+builds continuous futures from an explicit roll calendar, charges a full Indian and US
+cost stack, sizes the hedge in integer lots and reports the unhedged residual, and
+enforces margin and risk limits, including a policy-event guard written to avoid
+lookahead. Three signal models (a rolling $z$-score, a Kalman-filter hedge regression
+estimated by maximum likelihood, and an HMM regime gate) are evaluated walk-forward,
+with PnL attribution, an event study of the 2024 and 2026 duty changes, parameter and
+cost sensitivity, and bootstrap confidence intervals. An end-to-end perturbation test
+shows that no future data reaches any past decision, and a deliberately leaky control
+shows the test can detect a leak.
+
+Results are reported on three datasets: a synthetic generator, real daily data
+(2014--2026, out of sample from 2016) and real hourly data (2024--2026). In the real data the domestic leg is a
+domestic gold ETF (GOLDBEES) standing in for MCX futures, which cannot be downloaded
+freely. \textbf{On the synthetic data, where mean reversion is built in, the
+$z$-score model is profitable after costs. On the real data,} \realverdict{} Section
+\ref{sec:discussion} explains why, and what would have to change.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\input{sections/methodology.tex}
+\input{sections/results.tex}
+
+\end{document}

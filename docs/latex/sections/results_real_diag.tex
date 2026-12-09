@@ -1,0 +1,149 @@
+%======================================================================
+\section{Real data: what the basis looks like}
+\label{sec:realdiag}
+%======================================================================
+
+\warnbox{\textbf{Proxy warning.} In every real-data result the domestic leg is GOLDBEES,
+a gold ETF listed on NSE, not MCX GOLD futures (Section~\ref{sec:realdata}). In the daily
+run the international leg is GLD, not COMEX GC. Costs, margin and lot sizes are those of
+MCX GOLD and COMEX GC/MGC, so PnL is in the units of the intended trade, but the prices
+are those of the proxies. These results say whether a \emph{domestic gold price}
+mean-reverts around landed parity. They do not say what MCX futures would have done.}
+
+Before any strategy is run, this section asks three questions of the data: (i) is the
+real basis mean-reverting at all, and on what horizon; (ii) does the duty table explain
+the level shifts at the five duty changes since 2019; and (iii) how much of what looks
+like mean reversion is created by sampling the legs at different times.
+
+\subsection{Long history}
+
+Figure~\ref{fig:real_history} shows the daily basis from 2014 to 2026 against the
+duty-aware fair value (top) and against a constant-duty fair value (bottom). Two facts
+stand out.
+
+\begin{itemize}
+\item \textbf{The duty table does its job.} With a constant duty, each duty change
+  moves the basis by several hundred basis points and leaves it there; the 2024 cut
+  alone moves it by about 800\,bp, and the 2026 hike moves it back. With the dated duty
+  table the level is continuous through 2019, 2021 and 2022, and mostly continuous
+  through 2024 and 2026, after a transient that Section~\ref{sec:dutyverify} examines.
+\item \textbf{The level drifts down by about 0.6\% a year.} A linear fit since 2015
+  gives a trend of \driftSlope\,bp/yr. Both legs are ETFs and both lose their expense
+  ratio against gold: GOLDBEES about 0.8--1.0\% a year (verify), GLD 0.40\%. With
+  fixed conversion constants the basis should therefore drift by about $-40$ to
+  $-60$\,bp/yr, which matches. This is a property of the proxies, not of the
+  MCX--COMEX spread. Removing the trend cuts the standard deviation of the daily basis
+  from \driftRaw\,bp to \driftResid\,bp. All models use rolling windows (at most 250
+  trading days), so a drift this slow barely affects their signals. The fall in 2014
+  is a different effect: the calibration constant is fixed on the first 20 days of
+  2014, when the domestic premium was still elevated under the 80:20 import rule,
+  scrapped in November 2014.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../real_analysis/real_daily_basis_history.png}
+\caption{Real daily basis 2014--2026, GOLDBEES at 15:30 IST against GLD $\times$ USD/INR
+landed parity. Top: duty-aware fair value. Bottom: constant duty. Dashed lines: duty
+changes (switch at announcement). The level is relative (one calibration constant).}
+\label{fig:real_history}
+\end{figure}
+
+\subsection{Mean-reversion diagnostics}
+
+\input{generated/basis_stats.tex}
+
+Table~\ref{tab:basisstats} reports standard diagnostics for the daily basis (the last
+snapshot of each day). Treat the ADF $p$-values loosely: the series contains duty
+transients and a slow drift, both of which break the test's assumptions.
+
+\begin{itemize}
+\item On the \textbf{daily asynchronous} data, basis changes have a lag-one
+  autocorrelation of \bsDailyAC{} and a five-day variance ratio of \bsDailyVR{}. In
+  other words, most of a day's move in the basis is undone the next day. The AR(1)
+  half-life of the level is \bsDailyHL{} days. This is far stronger reversal than the
+  synthetic generator was built with (AC$_1$ \bsSynAC, VR \bsSynVR).
+\item Reversal this fast, at the one-day lag, is the classic footprint of
+  \emph{non-synchronous prices}, not of an economic premium closing. When GLD's close
+  is 14 hours older than GOLDBEES's, any gold move in between enters the domestic leg
+  today and the international leg tomorrow. The basis then jumps and jumps back.
+  Section~\ref{sec:async} measures how much of the reversal this explains.
+\item On \textbf{hourly aligned} data (all legs within 15 minutes of each other), the
+  same diagnostics are shown in the hourly row of Table~\ref{tab:basisstats}, still on
+  end-of-day values.
+\end{itemize}
+
+\subsection{Duty verification}
+\label{sec:dutyverify}
+
+If the duty table is right and the domestic price fully reflects a duty change, the
+constant-duty basis should jump by $\ln\frac{1+d_{\mathrm{new}}}{1+d_{\mathrm{old}}}$
+at each change, and the duty-aware basis should not move.
+Table~\ref{tab:duty_verification} compares the observed jump with that implied value.
+
+\input{generated/duty_verification.tex}
+
+\begin{itemize}
+\item \textbf{Direction and order of magnitude are right at all five events}, so the
+  table rows (including the earlier rows taken from CBIC notifications) are not
+  obviously wrong.
+\item \textbf{Pass-through is incomplete at first.} Over the first five sessions the
+  domestic price moves by 40--97\% of the implied amount. For the 2024 cut the figure
+  is \dvdailyTwentyFourPass: GOLDBEES moved \dvdailyTwentyFourObs\,bp against an
+  implied \dvdailyTwentyFourImp\,bp. Over sessions 6--25 pass-through rises to
+  60--100\%. A delay is plausible economically: duty-paid inventory already in the
+  country, a domestic discount that widens when the new duty makes imports cheaper,
+  and an ETF NAV that follows domestic reference prices with a lag. It also means the
+  duty-aware basis does \emph{not} stay flat. It jumps \emph{the other way} by the
+  part not yet passed through (+490\,bp in July 2024, $-$290\,bp in May 2026) and
+  decays over the following weeks.
+\item \textbf{Consequence for trading.} Right after a duty change the duty-aware basis
+  looks like a large dislocation in the direction opposite to the duty change. A
+  $z$-score model that trades it is betting that the rest of the duty passes through,
+  which is a bet on how other traders react to the policy, not on parity. The policy
+  guard keeps the models flat over this window (Section~\ref{sec:risk}). Without the
+  guard the event-window PnL is worse (Table~\ref{tab:daily_events}).
+\item \textbf{The 2021 row.} The 2021 Budget actually set 7.5\% BCD + 2.5\% AIDC, and the
+  social-welfare surcharge on the BCD makes the effective rate about 10.75\%; the table
+  uses 10\%. The 2021 pass-through (\dvdailyTwentyOnePass) is well below that of the
+  same-sized 2019 change (\dvdailyNineteenPass), which fits a table value that is slightly
+  off. This row should be checked against
+  the notification, as the configuration already says.
+\end{itemize}
+
+\IfFileExists{generated/duty_verification_hourly.tex}{%
+On the hourly data only the 2024 and 2026 changes fall in the sample
+(Table~\ref{tab:duty_verification_hourly}). The first-hour jump shows how quickly the
+domestic price reacted on the day.
+\input{generated/duty_verification_hourly.tex}}{}
+
+\subsection{How much of the reversal is a timing artefact?}
+\label{sec:async}
+
+The original specification warns against comparing an MCX close with a COMEX
+settlement, because the two prices are taken hours apart. The daily run does exactly
+that, because no free intraday international gold series covers 2014--2026. This
+section measures the damage on the window where aligned data exist
+(\asyWindow). The domestic leg (the GOLDBEES close at 15:30 IST) is held fixed, and the
+international legs are taken three ways:
+
+\begin{enumerate}
+\item \textbf{asynchronous}: the GLD close from the previous US session plus the
+  previous UTC day's USD/INR, as in the long daily run;
+\item \textbf{FX aligned}: GLD as before, but USD/INR from the hourly bar ending
+  15:30 IST;
+\item \textbf{fully aligned}: XAU/USD and USD/INR both from hourly bars ending
+  15:30 IST.
+\end{enumerate}
+
+\input{generated/asynchrony.tex}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{../real_analysis/asynchrony_error.png}
+\caption{Distribution of the daily basis error relative to the fully aligned snapshot
+(demeaned, bp).}
+\label{fig:async}
+\end{figure}
+
+\input{sections/results_real_async_text.tex}

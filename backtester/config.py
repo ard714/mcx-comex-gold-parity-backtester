@@ -22,6 +22,11 @@ def deep_merge(base: dict, override: dict) -> dict:
 def load_config(path: str | Path, overrides: dict | None = None) -> dict:
     with open(path, "r", encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh)
+    if cfg.get("base"):
+        # a config may inherit from another and override only what differs
+        base_path = Path(path).parent / cfg.pop("base")
+        with open(base_path, "r", encoding="utf-8") as fh:
+            cfg = deep_merge(yaml.safe_load(fh), cfg)
     if overrides:
         cfg = deep_merge(cfg, overrides)
     validate(cfg)

@@ -1,0 +1,85 @@
+%======================================================================
+\section{Assumptions and limitations}
+\label{sec:limitations}
+%======================================================================
+
+\subsection{Data}
+\begin{itemize}
+\item \textbf{No MCX prices.} The real domestic leg is GOLDBEES, an NSE-listed spot ETF
+  (Section~\ref{sec:realdata}). MCX GOLD futures differ in four ways:
+  \begin{itemize}
+  \item a futures carry that changes with Indian rates and the days to expiry;
+  \item roll gaps at every bi-monthly expiry;
+  \item an evening session that overlaps COMEX's most liquid hours;
+  \item a different investor base and liquidity profile.
+  \end{itemize}
+  The GOLDBEES basis is a reasonable stand-in for the \emph{domestic premium or
+  discount}, but it is not the traded MCX--COMEX spread.
+\item \textbf{No COMEX futures.} The international leg is spot XAU/USD (hourly) or GLD
+  (daily). With spot on both legs no carry term is needed. With real futures,
+  $F e^{-r\tau}$ discounting is applied to both legs (\texttt{fair\_value.carry\_adjust}),
+  and the result is only as good as the rate inputs.
+\item \textbf{Asynchronous daily data.} The long daily run compares prices taken up to
+  14 hours apart (62 hours over a weekend). Section~\ref{sec:async} shows this creates a
+  large, mechanically reverting timing error. Read the daily results as an upper bound,
+  not an estimate.
+\item \textbf{Bid prices, mid-less.} Dukascopy hourly candles are bid prices. The other
+  series are last-trade closes. There is no quote or depth data, so slippage is a
+  configured number of ticks, not measured.
+\item \textbf{Proxy calibration.} The rupee scaling of GOLDBEES is one constant fixed
+  on the first 20 bars. Because the level of the real basis is relative, statements
+  such as ``MCX trades at a discount of $x$\,bp'' cannot be made from these results.
+\item \textbf{Data cleaning} removes isolated bad prints by a median filter. A genuine
+  one-bar spike would also be removed, but none was in this sample (each removal is
+  logged and listed in Section~\ref{sec:realdata}).
+\end{itemize}
+
+\subsection{Fair value and duty}
+\begin{itemize}
+\item \textbf{Duty is charged on the tariff value, not the market price.} CBIC notifies a
+  tariff value for gold about every fortnight, and duty is levied on that, not on the
+  market price. \texttt{duty.base: tariff\_value} models this with a proxy: the market
+  price frozen on the 1st and 16th of each month. The notified values themselves are not
+  bundled. All results here use the market price as the base. The error is
+  $d\,(TV-P)/P$, a few basis points, and it changes slowly.
+\item \textbf{The duty table must be checked.} Rows before 2024 were entered from
+  secondary sources, have not been checked against each CBIC notification, and are
+  marked \emph{verify}. The 2021 row in particular appears to omit the
+  social-welfare surcharge (Section~\ref{sec:dutyverify}). The UAE-CEPA quota rate is
+  available as a scenario, but the share of imports it covers is not modelled.
+\item \textbf{GST, AIDC, SWS.} GST (3\%) is correctly left out of MCX prices. AIDC is in
+  the table. SWS is not modelled separately.
+\item \textbf{Purity and refining.} The fixed 0.995 purity adjustment ignores refining
+  charges, transport, insurance and bank margins in the import chain. These are a
+  roughly constant wedge that a rolling $z$-score absorbs, but they are not zero.
+\end{itemize}
+
+\subsection{Execution}
+\begin{itemize}
+\item \textbf{No live fills.} Fills are at the next snapshot's price plus configured
+  slippage. Queue position, partial fills, and the fact that MCX GOLD trades thinly
+  in some hours are not modelled.
+\item \textbf{Legging.} Both legs are assumed to fill at the same snapshot. In
+  practice one leg is hit first, and the other is exposed to the market for seconds
+  to minutes.
+\item \textbf{Margin} is a SPAN-like percentage of notional. Real SPAN, exposure
+  margins and the extra margin MCX imposes around events are not modelled.
+\item \textbf{Fees} are those in Table~\ref{tab:costs}, all marked \emph{verify}.
+  Exchange charges are revised from time to time and broker plans differ.
+\item \textbf{Physical delivery.} GOLD and GC are deliverable. The roll calendar exits
+  before the delivery period (MCX) and before first notice day (COMEX), but delivery
+  margins and tender-period rules are not modelled.
+\end{itemize}
+
+\subsection{Statistics}
+\begin{itemize}
+\item \textbf{Few events.} There are five duty changes in eleven years, so the event
+  study is descriptive and supports no general conclusion.
+\item \textbf{Bootstrap intervals} resample 5-day blocks of daily returns. Each
+  interval is conditional on the sample and treats the walk-forward parameter choice
+  as fixed. It does not adjust for the number of models and configurations tried,
+  which is at least four models, two guard settings and a 20-cell grid per dataset.
+\item \textbf{Regime dependence.} Most real PnL comes from one or two volatile years.
+  An eleven-year Sharpe of about 0.4 driven by 2026 is not the same as a steady
+  premium.
+\end{itemize}

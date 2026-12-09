@@ -1,0 +1,119 @@
+%======================================================================
+\section{Results on synthetic data}
+\label{sec:syn}
+%======================================================================
+
+\warnbox{\textbf{Read this first.} The generator's basis is a mean-reverting process by
+construction (Section~\ref{sec:synthetic}). A $z$-score strategy \emph{should} make money
+on it. These results test the machinery (timing, costs, rolls, attribution, risk) and
+show how the models behave around duty changes. They are not evidence that the trade
+works in the market.}
+
+\paragraph{Setup.} \synStart{} to \synEnd{}, 30-minute IST snapshots; \synBars{} bars
+kept of \synGrid{} (\synDropped{} dropped at alignment, all synthetic MCX holidays).
+Walk-forward with a 12-month rolling training window and 3-month test windows: out of
+sample from January 2024, covering both duty changes. Capital \rupee2 crore; 3 GOLD lots
+per signal (roughly \rupee3--5 crore notional per leg); notional-neutral hedge with GC+MGC;
+no FX hedge; policy guard on.
+
+\input{generated/syn_metrics.tex}
+\input{generated/syn_bootstrap.tex}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../sample_report/figures/equity_drawdown.png}
+\caption{Synthetic data: out-of-sample cumulative net PnL and drawdown. Dashed lines: duty changes.}
+\label{fig:syn_equity}
+\end{figure}
+
+\paragraph{Model A} earns a net Sharpe of \synAOnSharpe{} (95\% CI \synACIlo{}--\synACIhi{})
+over \synAOnTrades{} trades with an \synAOnHit{} hit rate and a \synAOnDD{} maximum
+drawdown; costs take it down from a gross Sharpe of \synAOnGrossSharpe{}. Average holding
+time is about \synAHoldH{} hours. The integer-lot residual averages \synAResidOz{}\,oz per
+trade ($\approx$\synAResidG\,g of MCX-equivalent gold), and its PnL is negligible.
+
+\paragraph{Model B loses money even before costs} (gross Sharpe \synBOnGrossSharpe{},
+net \synBOnSharpe{}, \synBOnTrades{} trades, \synBOnHit{} hit rate) and reaches the
+15\% drawdown kill switch. This is the expected failure mode of trading Kalman
+innovations: once $(R, Q_\alpha, Q_\beta)$ are fitted by maximum likelihood, the
+innovations are close to white noise, so a large innovation does not predict a
+reversal. It also trades about four times as often as A, so costs dominate. Around
+both duty changes its innovations reach $\sim$100$\sigma$. Figure~\ref{fig:syn_kalman}
+shows the duty cut absorbed first into $\alpha_t$ (a $-$\rupee6{,}000 jump) rather than
+$\beta_t$, until the next fold's refit, while the 2026 hike went mostly into $\beta_t$.
+How a level shift is split between the two states is essentially arbitrary: this is the
+$\alpha$/$\beta$ identification problem noted in Section~\ref{sec:models}.
+
+\paragraph{Model C} (net Sharpe \synCOnSharpe{}) lags A. The HMM gate does not recover
+the generator's regimes: on 30-minute data its ``mean-reverting'' state agrees with the
+true regime only about 40\% of the time. A Gaussian HMM on basis changes separates
+\emph{volatility} states, not mean-reversion states, and the two do not coincide here.
+
+\paragraph{The naive constant-duty model} (net Sharpe \synAnaiveOnSharpe{} with the guard,
+\synAnaiveOffSharpe{} without) sees each duty change as a 700--900\,bp permanent
+dislocation (Figure~\ref{fig:syn_basis}). It survives only because the policy guard keeps
+it flat through the event and the rolling window eventually absorbs the level shift.
+
+\input{generated/syn_attr.tex}
+
+\paragraph{Attribution.} Almost all of A's PnL is basis convergence
+(\rupee\synAAttrBasisConvergence{} lakh), against \rupee\synAAttrTradingCosts{} lakh of
+trading costs and \rupee\synAAttrRollCosts{} lakh of roll costs. For C and the naive
+model, \rupee\synCAttrDutyStep{} lakh, roughly 40\% of net PnL, is a single \emph{duty
+step}: they happened to be long MCX into the unscheduled 2026 hike. That is luck, not
+edge. A COMEX hedge cannot offset a change in Indian tax, and the report shows PnL
+excluding it. The FX line (\rupee\synAAttrFxUsdinr{} lakh for A) is the unhedged USD/INR
+exposure of a long/short-MCX book.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../sample_report/figures/basis_bands.png}
+\caption{Synthetic data: duty-aware basis with model A's entry bands (top) and the same
+basis against a constant-duty fair value (bottom).}
+\label{fig:syn_basis}
+\end{figure}
+
+\input{generated/syn_events.tex}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{\textwidth}\includegraphics[width=\textwidth]{../sample_report/figures/event_0_20240723.png}
+\caption{2024-07-23 duty cut (15\% $\to$ 6\%, scheduled Budget).}\end{subfigure}
+\end{figure}
+\begin{figure}[H]
+\ContinuedFloat
+\centering
+\begin{subfigure}{\textwidth}\includegraphics[width=\textwidth]{../sample_report/figures/event_1_20260513.png}
+\caption{2026-05-13 duty hike (6\% $\to$ 15\%, unscheduled).}\end{subfigure}
+\caption{Synthetic event study: basis, model $z$-scores and PnL with the guard on (solid)
+and off (dotted).}
+\label{fig:syn_events}
+\end{figure}
+
+\paragraph{Policy guard.} On this data the guard \emph{costs} money (A: \synAOffSharpe{}
+$\to$ \synAOnSharpe{}), because the generator's post-event dislocations always revert.
+That is a property of the generator. In the market, the guard is insurance against
+an outcome the backtest cannot price, and this is its premium.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../sample_report/figures/kalman_states.png}
+\caption{Synthetic data, model B: one-step-ahead $\beta_t$, $\alpha_t$ and the
+standardised innovation. Grey lines in the bottom panel are fold boundaries.}
+\label{fig:syn_kalman}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{../sample_report/figures/heatmap.png}\end{subfigure}
+\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\textwidth]{../sample_report/figures/cost_sensitivity.png}\end{subfigure}
+\caption{Synthetic robustness: model A Sharpe over $(L, z_{\mathrm{in}})$ (left) and net
+Sharpe vs cost multiplier (right).}
+\label{fig:syn_robust}
+\end{figure}
+
+\paragraph{Robustness.} The heatmap ranges from \synHeatMin{} to \synHeatMax{}: the edge
+needs a lookback long enough to span the basis half-life, and very short lookbacks
+trade noise. Model A is insensitive to costs because it trades only $\sim$25 round trips
+a year; B, which trades four times as often, gets steadily worse.

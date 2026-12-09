@@ -1,0 +1,19 @@
+\begin{table}[H]
+\centering
+\small
+\caption{Real hourly: PnL attribution (Rs lakh, guard as configured). Lines sum exactly to net PnL.}
+\label{tab:hourly_attr}
+\begin{tabular}{lrrrr}
+\toprule
+Component & A rolling $z$ & B Kalman & C HMM-gated & A naive (const.\ duty) \\
+\midrule
+basis convergence & 33.5 & 35.8 & 36.2 & 33.4 \\
+duty step & 35.8 & 0.0 & 0.0 & 35.8 \\
+FX (USDINR) & 3.6 & 3.3 & -5.2 & 19.8 \\
+lot-rounding residual & -0.1 & 0.6 & -0.5 & 1.0 \\
+trading costs & -11.1 & -12.2 & -3.1 & -8.9 \\
+roll costs & -0.0 & -0.0 & -0.0 & -0.0 \\
+net PnL & 61.7 & 27.4 & 27.4 & 81.0 \\
+\bottomrule
+\end{tabular}
+\end{table}

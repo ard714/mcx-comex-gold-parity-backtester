@@ -1,0 +1,8 @@
+,0
+from,2015-01-01
+to,2026-12-09
+slope_bp_per_year,-57.661246894137
+expected_bp_per_year_lo,-60.0
+expected_bp_per_year_hi,-40.0
+resid_std_bp,126.64212421567409
+raw_std_bp,235.72466985715195

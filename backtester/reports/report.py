@@ -108,7 +108,7 @@ def write_report(st: Study, out_dir: str | Path) -> Path:
     figs.mkdir(parents=True, exist_ok=True)
     cfg, f = st.cfg, st.market.frame
     first = min(r.bars.index[0] for r in st.results.values())
-    events = [(r.switch_time, f"duty → {r.total:.0%}") for r in st.market.duty.changes_between(f.index[0], f.index[-1])]
+    events = [(r.switch_time, f"duty → {r.total * 100:g}%") for r in st.market.duty.changes_between(f.index[0], f.index[-1])]
     guard_on = bool(cfg["risk"]["policy_guard"].get("enabled", True))
 
     d = Doc()

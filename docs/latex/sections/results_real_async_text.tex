@@ -1,0 +1,31 @@
+\paragraph{What the asynchrony costs.}
+\begin{itemize}
+\item \textbf{Most of the daily basis variance is timing error.} With all three legs at
+  15:30 IST, the day-to-day change of the basis has a standard deviation of
+  \asyAlChg\,bp. With the stale international legs it is \asyAsyncChg\,bp. The
+  difference between the two basis series has a standard deviation of
+  \asyAsyncErr\,bp, larger than the true daily movement itself. Roughly
+  $1-(\asyAlChg/\asyAsyncChg)^2\approx 86\%$ of the variance of daily basis changes in
+  the asynchronous series is created by sampling the legs at different times.
+\item \textbf{The artefact reverses at once.} Its lag-one autocorrelation is close to
+  zero, so each day's error is new noise. Differencing a level made of white noise
+  gives changes with autocorrelation $-0.5$. The asynchronous basis shows
+  AC$_1(\Delta b)=\asyAsyncAC$ against \asyAlAC{} when aligned. Most of the strong
+  one-day reversal in Table~\ref{tab:basisstats} is therefore an artefact.
+\item \textbf{Aligning the FX leg barely helps.} Moving only USD/INR to 15:30 IST cuts
+  the timing error just from \asyAsyncErr{} to \asyFxAlErr\,bp. The stale gold price
+  is the problem. USD/INR moves about a tenth as much as gold overnight.
+\item \textbf{The strategy's result depends on the artefact.} With a fixed $L=40$,
+  model A has a Sharpe of \asyAsyncShB{} on the asynchronous data and \asyAlShB{} on
+  the aligned data of the same days. At $L=60$ the figures are \asyAsyncShC{} and
+  \asyAlShC. Only at the shortest lookback ($L=20$: \asyAsyncShA{} and \asyAlShA)
+  does aligned data keep a positive Sharpe. Even there, the window is under three
+  years with about 20--30 trades, and both versions contain the same single large
+  January 2026 trade (Section~\ref{sec:hourly}).
+\end{itemize}
+
+\textbf{Conclusion: the 2014--2026 daily backtest
+(Section~\ref{sec:realdaily}) is not evidence for the strategy.} It is kept in the report
+because it is the only run that spans five duty changes, which makes it useful for
+duty verification and the event study. Its Sharpe ratios are an upper bound inflated by
+non-synchronous prices.

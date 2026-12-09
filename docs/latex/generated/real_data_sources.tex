@@ -1,0 +1,42 @@
+\begin{table}[H]
+\centering\small
+\caption{Real data sources. All downloaded by \texttt{scripts/fetch\_real\_data.py} from public endpoints, no login.}
+\label{tab:realsources}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+Leg & Series & Source, timing and treatment \\
+\midrule
+Domestic & GOLDBEES (NSE) & Nippon India ETF Gold BeES via Yahoo Finance. Daily close (NSE official close,
+  stamped 15:30 IST) since 2009; hourly candles since Dec~2023 (Yahoo stamps them at bar \emph{start}; converted to
+  bar end). \textbf{Proxy for MCX GOLD}, see text. \\
+International (hourly) & XAU/USD spot & Dukascopy historical datafeed, hourly bid candles (start-stamped, UTC;
+  converted to bar end), Feb~2024 onwards, downloaded month by month within the feed's rate limit. Stands in for
+  COMEX GC (spot, no futures carry). \\
+International (daily) & GLD (NYSE Arca) & SPDR Gold Shares daily close via Yahoo Finance (16:00 ET), 2004
+  onwards, scaled to USD/oz with a constant 10.64 (1/0.094 oz per share). At 15:30 IST the latest close is the
+  previous US session ($\approx$14\,h old, $\approx$62\,h on Mondays). \\
+FX & USD/INR & Yahoo Finance \texttt{INR=X}: hourly since Feb~2024 (aligned with the grid); daily bars since 2003,
+  whose latest close at 15:30 IST is the previous UTC day's ($\approx$10.5\,h stale, causal). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Why a proxy for MCX.} MCX GOLD futures prices are not freely downloadable: \texttt{mcxindia.com}
+and \texttt{nseindia.com} block automated clients, and intraday history is otherwise available only through a
+broker API with credentials. The domestic leg therefore uses GOLDBEES, an exchange-traded fund holding physical
+gold in India. Its price is a real, traded domestic gold price that embeds the import duty and the local premium or
+discount, but it differs from MCX GOLD futures in four ways: (i) it is a spot instrument, so there is no futures
+carry and no roll; (ii) its price tracks its NAV, which follows domestic gold reference prices, plus a small
+ETF premium/discount; (iii) the expense ratio makes the NAV drift down against gold by roughly its annual fee;
+(iv) it trades only in the NSE session (09:15--15:30 IST), not in the MCX evening session. In the daily run GLD adds the mirror-image drift ($-0.40$\%/yr against spot gold), so with fixed
+conversion constants the two expense ratios net to a slow downward trend of the basis of roughly $-40$ to
+$-60$\,bp/yr; the measured trend since 2015 is \driftSlope\,bp/yr (Section~\ref{sec:realdiag}). One constant converts a
+GOLDBEES unit into an MCX-equivalent price per 10\,g; it is fixed from the first 20 bars (inside the first training
+window), so the \emph{level} of the real basis is relative and only its changes are meaningful. Costs are still
+charged as if the trade were executed in MCX GOLD and COMEX GC/MGC. To run on actual MCX data, export candles
+from a broker account and point \texttt{data.files.mcx} at them (Section~\ref{sec:swap}).
+
+\paragraph{Cleaning.} Isolated bad prints (a close more than 25\% from the median of its five-bar neighbourhood
+for GOLDBEES, 3\% for USD/INR, 10\% for XAU/USD) are removed and logged. This removed two GOLDBEES prints
+(2019-12-19 and 2019-12-20 at Rs~0.34, a 100$\times$ error between two Rs~33 closes) and three USD/INR prints before
+the sample period.

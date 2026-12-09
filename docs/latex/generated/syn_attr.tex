@@ -1,0 +1,19 @@
+\begin{table}[H]
+\centering
+\small
+\caption{Synthetic: PnL attribution (Rs lakh, guard as configured). Lines sum exactly to net PnL.}
+\label{tab:syn_attr}
+\begin{tabular}{lrrrr}
+\toprule
+Component & A rolling $z$ & B Kalman & C HMM-gated & A naive (const.\ duty) \\
+\midrule
+basis convergence & 80.9 & -0.3 & 56.7 & 61.2 \\
+duty step & 0.0 & 0.0 & 35.7 & 35.7 \\
+FX (USDINR) & 9.6 & -4.1 & -3.3 & -7.3 \\
+lot-rounding residual & -0.1 & -0.1 & 1.1 & 1.5 \\
+trading costs & -6.4 & -25.2 & -7.6 & -9.1 \\
+roll costs & -0.5 & -0.1 & -0.4 & -0.5 \\
+net PnL & 83.5 & -29.8 & 82.3 & 81.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
